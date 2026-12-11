@@ -1,0 +1,60 @@
+name: lightfish-platform
+
+services:
+  frontend-gateway:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        # 构建时才用到的两项，网络不通时在 .env 里改
+        BASE_IMAGE: ${BASE_IMAGE:-node:24-alpine}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+    container_name: frontend-gateway
+    restart: unless-stopped
+    ports:
+      # 宿主机端口用 .env 里的 PORT，容器内固定 3000
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      # 密码请只用字母和数字，否则要自己做 URL 编码
+      DATABASE_URL: postgres://${POSTGRES_USER:?请在 .env 里配置 POSTGRES_USER}:${POSTGRES_PASSWORD:?请在 .env 里配置 POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?请在 .env 里配置 POSTGRES_DB}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?请在 .env 里配置 ADMIN_TOKEN}
+      HTML_CACHE_MAX: ${HTML_CACHE_MAX:-200}
+      FETCH_TIMEOUT_MS: ${FETCH_TIMEOUT_MS:-10000}
+      LOG_LEVEL: ${LOG_LEVEL:-log}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # 数据库连不上时 /health 返回 503，容器会被标记为不健康
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://localhost:3000/health', (r) => { process.exit(r.statusCode === 200 ? 0 : 1) }).on('error', () => process.exit(1))"
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: lightfish-platform-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?请在 .env 里配置 POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 里配置 POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?请在 .env 里配置 POSTGRES_DB}
+    ports:
+      # 只绑定到宿主机的 127.0.0.1，不要把数据库暴露到公网
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

@@ -1,0 +1,24 @@
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+*.tsbuildinfo
+
+# 环境变量
+.env
+.env.*
+!.env.example
+
+# 测试
+coverage/
+
+# 日志
+logs/
+*.log
+
+# 系统 / 编辑器
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

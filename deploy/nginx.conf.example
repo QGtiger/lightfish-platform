@@ -1,0 +1,65 @@
+# 前端网关放在 Nginx 后面的参考配置。
+#
+# 用法：把 example.com 换成自己的域名，存到 /etc/nginx/conf.d/ 下（或 sites-available 里再软链到 sites-enabled），
+# 然后 nginx -t && systemctl reload nginx。
+# 这里假设网关和 Nginx 在同一台机器上，网关监听 3000 端口（见 docker-compose.yml 的 ports）。
+# 证书可以用 acme.sh + DNS 验证申请泛域名证书，装到 /etc/nginx/ssl/ 下。
+
+# WebSocket 升级用的连接头
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+# 80 端口只做跳转。证书还没办好时，把 return 那行注释掉，
+# 再把下面 443 那段里的 location / 复制过来，就能先用 HTTP 访问
+server {
+    listen 80;
+    server_name example.com;
+
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    # nginx 1.25 之前的版本写成：listen 443 ssl http2;
+    http2 on;
+    server_name example.com;
+
+    ssl_certificate     /etc/nginx/ssl/example.com/fullchain.pem;
+    ssl_certificate_key /etc/nginx/ssl/example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    # 页面入口和管理接口（/routers/*、/health）都由网关处理
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+
+        # 网关靠 Host 判断该返回哪个 app 的页面，必须原样传过去
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # WebSocket
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+
+        proxy_read_timeout 60s;
+    }
+
+    # 管理接口 /routers/* 靠令牌保护。想再严一点，可以单独给它加一段 location，
+    # 用 allow / deny 限制来源 IP。
+
+    # 以后接入后端网关时，把 /api/ 转给它，其余请求仍然走前端网关：
+    # location /api/ {
+    #     proxy_pass http://127.0.0.1:3001;
+    #     proxy_http_version 1.1;
+    #     proxy_set_header Host              $host;
+    #     proxy_set_header X-Real-IP         $remote_addr;
+    #     proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    #     proxy_set_header X-Forwarded-Proto $scheme;
+    # }
+}

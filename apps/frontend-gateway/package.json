@@ -1,0 +1,41 @@
+{
+  "name": "frontend-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "前端网关：页面入口（HTML Entry + 配置注入）和发布控制面",
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run && pnpm test:e2e",
+    "test:unit": "vitest run",
+    "test:e2e": "node --env-file-if-exists=../../.env node_modules/vitest/vitest.mjs run --config vitest.config.e2e.mts",
+    "db:generate": "nest build && node --env-file-if-exists=../../.env node_modules/typeorm/cli.js migration:generate -d dist/data-source.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.0.1",
+    "@nestjs/config": "^12.0.0",
+    "@nestjs/core": "^12.0.1",
+    "@nestjs/platform-express": "^12.0.1",
+    "@nestjs/typeorm": "^12.0.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "lru-cache": "^11.6.0",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "typeorm": "^1.1.4"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^12.0.0",
+    "@nestjs/testing": "^12.0.1",
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2",
+    "typescript": "^6.0.2",
+    "vite": "^8.0.0",
+    "vitest": "^4.1.2"
+  }
+}

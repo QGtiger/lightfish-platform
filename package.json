@@ -1,0 +1,23 @@
+{
+  "name": "lightfish-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "个人全栈应用平台：网关 + 工具链",
+  "packageManager": "pnpm@10.34.3",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter frontend-gateway dev",
+    "build": "pnpm --filter frontend-gateway build",
+    "start": "pnpm --filter frontend-gateway start",
+    "test": "pnpm --filter frontend-gateway test",
+    "typecheck": "pnpm -r typecheck",
+    "db:generate": "pnpm --filter frontend-gateway db:generate",
+    "up:postgres": "docker compose --env-file .env -f deploy/docker-compose.yml up -d postgres",
+    "up:all": "docker compose --env-file .env -f deploy/docker-compose.yml up -d --build",
+    "down": "docker compose --env-file .env -f deploy/docker-compose.yml down",
+    "test:unit": "pnpm --filter frontend-gateway test:unit",
+    "test:e2e": "pnpm --filter frontend-gateway test:e2e"
+  }
+}

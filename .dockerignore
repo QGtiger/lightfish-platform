@@ -1,0 +1,22 @@
+# 构建上下文是仓库根目录，这些内容不需要打进镜像
+
+# 依赖
+**/node_modules
+
+# 构建产物
+**/dist
+**/*.tsbuildinfo
+
+# 环境变量文件里有密钥，绝不能进镜像
+**/.env
+**/.env.*
+
+# 测试
+**/coverage
+**/*.spec.ts
+**/*.e2e-spec.ts
+
+# 系统和编辑器
+**/.DS_Store
+**/.idea
+**/.vscode
