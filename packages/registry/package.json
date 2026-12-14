@@ -1,0 +1,22 @@
+{
+  "name": "@lightfish/platform-registry",
+  "version": "0.1.0",
+  "private": true,
+  "description": "应用接入配置的表结构：实体和数据库迁移，两个网关共用",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:watch": "tsc -p tsconfig.build.json --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "db:generate": "tsc -p tsconfig.build.json && node --env-file-if-exists=../../.env node_modules/typeorm/cli.js migration:generate -d dist/data-source.js"
+  },
+  "dependencies": {
+    "reflect-metadata": "^0.2.2",
+    "typeorm": "^1.1.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.2"
+  }
+}

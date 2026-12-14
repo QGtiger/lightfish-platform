@@ -6,7 +6,7 @@ import 'reflect-metadata';
 import { CommonFilter } from './common/common.filter';
 import { CommonInterceptor } from './common/common.interceptor';
 import { validateEnvironment, type Environment } from './config/environment';
-import { typeormOptions } from './database/typeorm.options';
+import { typeormOptions } from '@lightfish/platform-registry';
 import { GatewayModule } from './modules/gateway/gateway.module';
 import { HealthModule } from './modules/health/health.module';
 import { RoutersModule } from './modules/routers/routers.module';

@@ -10,10 +10,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run && pnpm test:e2e",
     "test:unit": "vitest run",
-    "test:e2e": "node --env-file-if-exists=../../.env node_modules/vitest/vitest.mjs run --config vitest.config.e2e.mts",
-    "db:generate": "nest build && node --env-file-if-exists=../../.env node_modules/typeorm/cli.js migration:generate -d dist/data-source.js"
+    "test:e2e": "node --env-file-if-exists=../../.env node_modules/vitest/vitest.mjs run --config vitest.config.e2e.mts"
   },
   "dependencies": {
+    "@lightfish/platform-registry": "workspace:*",
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.0.0",
     "@nestjs/core": "^12.0.1",

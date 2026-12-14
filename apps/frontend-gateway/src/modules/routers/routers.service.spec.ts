@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { DataSource, Repository } from 'typeorm';
-import type { AppEntity } from './entities/app.entity';
+import type { AppEntity } from '@lightfish/platform-registry';
 import { RoutersService } from './routers.service';
 
 /** 一条最小的 app 记录，够生成快照用 */

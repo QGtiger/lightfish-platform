@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-14
+# 纯重构加构建接线，系统对外的行为没有变化，不写 spec
+skip_specs: true

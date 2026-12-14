@@ -1,7 +1,7 @@
 import type { DataSourceOptions } from 'typeorm';
-import { MIGRATIONS } from '../migrations';
-import { AppEntity } from '../modules/routers/entities/app.entity';
-import { AppVersionEntity } from '../modules/routers/entities/app-version.entity';
+import { AppEntity } from './entities/app.entity';
+import { AppVersionEntity } from './entities/app-version.entity';
+import { MIGRATIONS } from './migrations';
 
 /**
  * TypeORM 的连接选项。Nest 模块和命令行（生成迁移）共用这一份，避免两边不一致。

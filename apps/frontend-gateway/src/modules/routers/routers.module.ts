@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AppEntity } from './entities/app.entity';
-import { AppVersionEntity } from './entities/app-version.entity';
+import { AppEntity, AppVersionEntity } from '@lightfish/platform-registry';
 import { AdminGuard, adminTokenProvider } from './routers.guard';
 import { RoutersController } from './routers.controller';
 import { RoutersService } from './routers.service';

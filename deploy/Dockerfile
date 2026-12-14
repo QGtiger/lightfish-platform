@@ -19,18 +19,22 @@ RUN corepack enable
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/frontend-gateway/package.json apps/frontend-gateway/
+COPY packages/registry/package.json packages/registry/
 RUN pnpm install --frozen-lockfile
 
 FROM base AS build
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/frontend-gateway/node_modules ./apps/frontend-gateway/node_modules
+COPY --from=deps /app/packages/registry/node_modules ./packages/registry/node_modules
 COPY . .
-RUN pnpm --filter frontend-gateway build
+# 先构建共享包：frontend-gateway 引用的是它的构建产物
+RUN pnpm --filter @lightfish/platform-registry build && pnpm --filter frontend-gateway build
 
 # 只装生产依赖，运行用
 FROM base AS prod-deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/frontend-gateway/package.json apps/frontend-gateway/
+COPY packages/registry/package.json packages/registry/
 RUN pnpm install --frozen-lockfile --prod
 
 # 运行阶段只带生产依赖和构建产物，用镜像自带的非 root 用户运行
@@ -39,8 +43,11 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=prod-deps --chown=node:node /app/apps/frontend-gateway/node_modules ./apps/frontend-gateway/node_modules
+COPY --from=prod-deps --chown=node:node /app/packages/registry/node_modules ./packages/registry/node_modules
 COPY --from=build --chown=node:node /app/apps/frontend-gateway/dist ./apps/frontend-gateway/dist
+COPY --from=build --chown=node:node /app/packages/registry/dist ./packages/registry/dist
 COPY --chown=node:node apps/frontend-gateway/package.json ./apps/frontend-gateway/
+COPY --chown=node:node packages/registry/package.json ./packages/registry/
 USER node
 WORKDIR /app/apps/frontend-gateway
 EXPOSE 3000

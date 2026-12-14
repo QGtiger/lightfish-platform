@@ -30,17 +30,22 @@
 │       ├── src/
 │       │   ├── common/          统一的响应包络和错误处理
 │       │   ├── config/          环境变量及其校验
-│       │   ├── database/        TypeORM 连接配置
-│       │   ├── migrations/      数据库迁移
 │       │   ├── modules/
 │       │   │   ├── gateway/     页面入口
 │       │   │   ├── health/      健康检查
-│       │   │   └── routers/     应用接入配置（实体、DTO、管理接口）
+│       │   │   └── routers/     应用接入配置（DTO、管理接口）
 │       │   ├── app.module.ts
-│       │   ├── data-source.ts   给 TypeORM 命令行用
 │       │   └── main.ts
 │       ├── test/                端到端测试
 │       └── vitest.config*.mts
+├── packages/
+│   └── registry/                应用接入配置的表结构，两个网关共用
+│       └── src/
+│           ├── entities/        apps、app_versions 两个实体
+│           ├── migrations/      数据库迁移
+│           ├── typeorm.options.ts  TypeORM 连接配置
+│           ├── data-source.ts   给 TypeORM 命令行用
+│           └── index.ts
 ├── deploy/
 │   ├── Dockerfile
 │   ├── docker-compose.yml       网关 + PostgreSQL
@@ -56,14 +61,16 @@
 
 | 命令 | 作用 |
 | --- | --- |
-| `pnpm dev` | 本地启动网关，改动后自动重启 |
+| `pnpm dev` | 先构建共享包，再本地启动网关，改动后自动重启 |
 | `pnpm build`、`pnpm start` | 构建、运行构建产物 |
 | `pnpm up:postgres` | 只启动 PostgreSQL |
 | `pnpm up:all` | 构建镜像并启动网关 + PostgreSQL |
 | `pnpm down` | 停止并删除容器，数据卷保留 |
-| `pnpm typecheck` | 类型检查 |
-| `pnpm test`、`pnpm test:unit`、`pnpm test:e2e` | 测试 |
-| `pnpm db:generate` | 生成数据库迁移 |
+| `pnpm typecheck` | 类型检查（先构建共享包） |
+| `pnpm test`、`pnpm test:unit`、`pnpm test:e2e` | 测试（先构建共享包） |
+| `pnpm db:generate` | 生成数据库迁移（在共享包里执行） |
+
+`dev`、`build`、`test`、`typecheck` 都会先构建 `packages/registry`（frontend-gateway 引用的是它的构建产物）。要持续改共享包的话，另开一个终端跑 `pnpm --filter @lightfish/platform-registry build:watch`，根目录的命令就不再重复构建。
 
 ## 本地开发
 
@@ -221,25 +228,26 @@ pnpm test           # 全部
 
 ## 数据库迁移
 
-表的结构由 `apps/frontend-gateway/src/modules/routers/entities/` 下的实体定义。没有用 `synchronize` 在启动时自动改表：它处理字段改名的方式是删掉旧列再加新列，数据会丢，而且没有记录、不能回滚。改动都写在迁移文件里，启动时自动执行还没跑过的迁移，部署的人不用额外操作。
+表的结构由 `packages/registry/src/entities/` 下的实体定义，这个包是仓库内共享包，以后的网关都引用同一份。没有用 `synchronize` 在启动时自动改表：它处理字段改名的方式是删掉旧列再加新列，数据会丢，而且没有记录、不能回滚。改动都写在迁移文件里，启动时自动执行还没跑过的迁移，部署的人不用额外操作。
 
 改表结构的流程：
 
 ```bash
-# 1. 改实体
+# 1. 改 packages/registry/src/entities/ 下的实体
 # 2. 对比实体和本地库的差异，生成迁移文件（需要本地 PostgreSQL 在跑）
+#    新文件落在 packages/registry/src/migrations/ 下
 pnpm db:generate src/migrations/迁移名
 # 3. 看一眼生成的 SQL，不合适可以直接改这个文件
-# 4. 在 src/migrations/index.ts 的 MIGRATIONS 里登记新生成的类
+# 4. 在 packages/registry/src/migrations/index.ts 的 MIGRATIONS 里登记新生成的类
 # 5. 重启服务，迁移自动执行（pnpm dev 开着的话，登记后保存就会自动重启）
 ```
 
 两点说明：
 
 - 生成的语句只保证「表和实体一致」，不保证数据安全。比如把字段 `note` 改名成 `remark`，它会生成「删掉 `note`、新增 `remark`」，旧数据就没了。这时要手动改成 `ALTER TABLE ... RENAME COLUMN`。
-- 实体没有变化时，命令会提示 `No changes in database schema were found`，不会生成文件。
+- 实体没有变化时，命令会提示 `No changes in database schema were found`，不会生成文件（此时命令以非零退出码结束，是预期的）。
 
-提交时把实体、迁移文件和 `index.ts` 一起提交。
+提交时把实体、迁移文件和 `index.ts` 一起提交。改了共享包，frontend-gateway 那边要重新构建才能生效（根目录的命令会自动先构建它）。
 
 ## 和旧版 frontend-gateway 的差异
 

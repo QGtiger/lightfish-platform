@@ -7,8 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type QueryDeepPartialEntity, type Repository } from 'typeorm';
-import { AppEntity } from './entities/app.entity';
-import { AppVersionEntity } from './entities/app-version.entity';
+import { AppEntity, AppVersionEntity } from '@lightfish/platform-registry';
 import type {
   DeployAppDto,
   RouterAppEntryDto,
