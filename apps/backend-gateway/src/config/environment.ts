@@ -65,13 +65,18 @@ export function validateEnvironment(env: Record<string, unknown>): GatewayConfig
     problems.push('  - DATABASE_URL: 未配置');
   }
 
+  // 存储解析：OSS 配置了就优先生效（与主 spec 措辞一致：「配置了 OSS_BASE_URL 时
+  // 经 HTTP 拉取，否则从本地目录读取；两者必配其一」），LOCAL_DEV_DIR 被忽略并提示。
+  // compose 默认注入容器内路径（fixtures 卷挂载），因此设置 OSS_BASE_URL 即可一键切换。
   const hasOss = vars.OSS_BASE_URL !== undefined;
   const hasLocal = vars.LOCAL_DEV_DIR !== undefined;
   let storage: StorageConfig;
-  if (hasOss && hasLocal) {
-    problems.push('  - OSS_BASE_URL / LOCAL_DEV_DIR: 只能配置一个，避免歧义');
-    storage = { kind: 'local', dir: vars.LOCAL_DEV_DIR };
-  } else if (hasOss) {
+  if (hasOss) {
+    if (hasLocal) {
+      console.warn(
+        '[config] OSS_BASE_URL 与 LOCAL_DEV_DIR 同时配置，按 OSS_BASE_URL 执行，忽略 LOCAL_DEV_DIR',
+      );
+    }
     storage = { kind: 'oss', baseUrl: vars.OSS_BASE_URL.replace(/\/+$/, '') };
   } else if (hasLocal) {
     storage = { kind: 'local', dir: vars.LOCAL_DEV_DIR };

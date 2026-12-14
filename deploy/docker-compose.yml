@@ -57,13 +57,13 @@ services:
       PORT: "3001"
       # 与前端网关共用同一个 PostgreSQL；表结构由前端网关的迁移负责
       DATABASE_URL: postgres://${POSTGRES_USER:?请在 .env 里配置 POSTGRES_USER}:${POSTGRES_PASSWORD:?请在 .env 里配置 POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?请在 .env 里配置 POSTGRES_DB}
-      # 产物存储（二选一，网关启动时校验）：
-      # - 默认：本地产物模式，读容器内 /app/local-apps——卷挂载的是 backend 的
-      #   测试 fixtures（apps/backend-gateway/test/fixtures/apps），它同时是单元
-      #   /端到端测试的产物源（单一来源）。目录结构
+      # 产物存储（二选一，网关启动时校验；都配置时 OSS_BASE_URL 优先生效）：
+      # - 默认：本地产物模式——LOCAL_DEV_DIR 兜底为容器内 /app/local-apps，卷挂载的是
+      #   backend 的测试 fixtures（apps/backend-gateway/test/fixtures/apps），它同时是
+      #   单元/端到端测试的产物源（单一来源）。目录结构
       #   {appName}/{version}/server/manifest.json，你自己的 app 产物也放进这里
-      # - 要改用 OSS：在 .env 里设置 OSS_BASE_URL，并把下面 LOCAL_DEV_DIR 的值清空
-      LOCAL_DEV_DIR: /app/local-apps
+      # - 要改用 OSS：在 .env 里设置 OSS_BASE_URL 即可，LOCAL_DEV_DIR 自动被忽略
+      LOCAL_DEV_DIR: ${LOCAL_DEV_DIR:-/app/local-apps}
       OSS_BASE_URL: ${OSS_BASE_URL:-}
       HANDLER_TIMEOUT_MS: ${HANDLER_TIMEOUT_MS:-10000}
       FETCH_TIMEOUT_MS: ${FETCH_TIMEOUT_MS:-10000}

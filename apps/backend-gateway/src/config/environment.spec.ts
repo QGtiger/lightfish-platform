@@ -11,9 +11,10 @@ describe('环境变量校验', () => {
     expect(() => validateEnvironment({ ...base })).toThrow(/OSS_BASE_URL \/ LOCAL_DEV_DIR: 需要配置其中一个/);
   });
 
-  it('产物存储两个都配时报错（互斥）', () => {
+  it('产物存储两个都配时 OSS 优先生效', () => {
     const env = { ...base, OSS_BASE_URL: 'https://oss.example.com', LOCAL_DEV_DIR: './apps' };
-    expect(() => validateEnvironment(env)).toThrow(/只能配置一个/);
+    const config = validateEnvironment(env);
+    expect(config.storage).toEqual({ kind: 'oss', baseUrl: 'https://oss.example.com' });
   });
 
   it('合法配置走默认值', () => {
