@@ -15,7 +15,7 @@
   "dependencies": {
     "@hono/node-server": "^1.19.14",
     "@lightfish/platform-registry": "workspace:*",
-    "@lightfish/server": "^0.0.25",
+    "@lightfish/server-shared": "workspace:*",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.12.14",
     "lru-cache": "^11.6.0",

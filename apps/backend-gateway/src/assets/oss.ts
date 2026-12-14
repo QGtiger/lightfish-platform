@@ -1,5 +1,11 @@
 import { parseManifest } from './local';
-import { ManifestNotFoundError, ModuleNotFoundError, type AssetFetcher, type Manifest } from './types';
+import {
+  ManifestNotFoundError,
+  ModuleNotFoundError,
+  StorageAccessDeniedError,
+  type AssetFetcher,
+  type Manifest,
+} from './types';
 
 /**
  * 对象存储实现（OSS_BASE_URL）。经 HTTP 拉取，路径约定与本地目录一致：
@@ -26,6 +32,11 @@ export function createOssFetcher(baseUrl: string, fetchTimeoutMs: number): Asset
     }
     if (response.status === 404) {
       throw notFound();
+    }
+    // 403 = 存储拒绝访问（签名过期/权限变更）：不是产物缺失，不进负缓存，
+    // 错误信息提示权限/签名，与 404 的「无产物」区分开（见 StorageAccessDeniedError）
+    if (response.status === 403) {
+      throw new StorageAccessDeniedError(url);
     }
     if (!response.ok) {
       throw new Error(`fetch ${url} failed: ${response.status} ${response.statusText}`);

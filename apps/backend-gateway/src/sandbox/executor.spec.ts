@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { ServerError } from '@lightfish/server/shared';
+import { ServerError } from '@lightfish/server-shared';
 import { createLocalFetcher } from '../assets/local';
 import { AssetStore } from '../assets/store';
 import { VmExecutor } from './executor';

@@ -5,12 +5,35 @@ import { createLocalFetcher } from './local';
 import { createOssFetcher } from './oss';
 import { AssetStore } from './store';
 import { matchRoute } from './match';
-import { ManifestNotFoundError, ModuleNotFoundError, type AssetFetcher, type Manifest } from './types';
+import { ManifestNotFoundError, ModuleNotFoundError, StorageAccessDeniedError, type AssetFetcher, type Manifest } from './types';
 import type { Logger } from '../trace/logger';
 
 const silentLogger: Logger = { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} };
 // 包内脚本（vitest / tsx）的工作目录固定是 apps/backend-gateway
 const FIXTURE_DIR = join(process.cwd(), 'test/fixtures/apps');
+
+/** 给 fetcher 包一层计数器，断言回源次数用 */
+function countingFetcher(inner: AssetFetcher) {
+  const counts = { manifest: 0, source: 0 };
+  const fetcher: AssetFetcher = {
+    name: inner.name,
+    async fetchManifest(app, version) {
+      counts.manifest += 1;
+      return inner.fetchManifest(app, version);
+    },
+    async fetchSource(app, version, file) {
+      counts.source += 1;
+      return inner.fetchSource(app, version, file);
+    },
+  };
+  return { fetcher, counts };
+}
+
+const storeOptions = {
+  manifestCacheMax: 500,
+  sourceCacheMax: 500,
+  negativeCacheTtlMs: 5_000,
+};
 
 describe('matchRoute', () => {
   const manifest: Manifest = {
@@ -43,28 +66,6 @@ describe('matchRoute', () => {
 });
 
 describe('AssetStore', () => {
-  function countingFetcher(inner: AssetFetcher) {
-    const counts = { manifest: 0, source: 0 };
-    const fetcher: AssetFetcher = {
-      name: inner.name,
-      async fetchManifest(app, version) {
-        counts.manifest += 1;
-        return inner.fetchManifest(app, version);
-      },
-      async fetchSource(app, version, file) {
-        counts.source += 1;
-        return inner.fetchSource(app, version, file);
-      },
-    };
-    return { fetcher, counts };
-  }
-
-  const storeOptions = {
-    manifestCacheMax: 500,
-    sourceCacheMax: 500,
-    negativeCacheTtlMs: 5_000,
-  };
-
   it('manifest 缓存：命中后不再回源', async () => {
     const { fetcher, counts } = countingFetcher(createLocalFetcher(FIXTURE_DIR));
     const store = new AssetStore(fetcher, storeOptions, silentLogger);
@@ -185,6 +186,25 @@ describe('OSS fetcher', () => {
         await expect(fetcher.fetchSource('probe', 'v1', 'hello.js')).rejects.toBeInstanceOf(
           ModuleNotFoundError,
         );
+      },
+    );
+  });
+
+  it('403 映射为 StorageAccessDeniedError（提示权限/签名）且不进负缓存', async () => {
+    await withMockFetch(
+      (async () => new Response('forbidden', { status: 403 })) as typeof fetch,
+      async () => {
+        const { fetcher, counts } = countingFetcher(createOssFetcher('https://oss.example.com', 1000));
+        const store = new AssetStore(fetcher, { ...storeOptions, negativeCacheTtlMs: 5_000 }, silentLogger);
+
+        const manifestError = await store.getManifest('probe', 'v1').catch((e: unknown) => e);
+        expect(manifestError).toBeInstanceOf(StorageAccessDeniedError);
+        expect((manifestError as Error).message).toMatch(/权限或签名/);
+        // 负缓存只挂 ManifestNotFound：403 期间重复请求仍然回源，权限恢复后自动痊愈
+        await store.getManifest('probe', 'v1').catch(() => undefined);
+        await store.getManifest('probe', 'v1').catch(() => undefined);
+        expect(counts.manifest).toBe(3);
+        expect(store.isNegativelyCached('probe', 'v1')).toBe(false);
       },
     );
   });

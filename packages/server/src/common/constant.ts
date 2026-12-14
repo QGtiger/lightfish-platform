@@ -1,0 +1,1 @@
+export const SERVER_CONFIG_NAME = 'lightfish-server.config.js'

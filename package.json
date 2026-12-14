@@ -8,20 +8,22 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @lightfish/platform-registry build && pnpm --filter frontend-gateway dev",
-    "dev:backend": "pnpm --filter @lightfish/platform-registry build && PORT=3001 pnpm --filter backend-gateway dev",
-    "build": "pnpm --filter @lightfish/platform-registry build && pnpm --filter frontend-gateway build",
-    "build:backend": "pnpm --filter @lightfish/platform-registry build && pnpm --filter backend-gateway build",
+    "build:shared": "pnpm --filter @lightfish/platform-registry build && pnpm --filter @lightfish/server-shared build",
+    "dev": "pnpm build:shared && pnpm --filter frontend-gateway dev",
+    "dev:backend": "pnpm build:shared && PORT=3001 pnpm --filter backend-gateway dev",
+    "build": "pnpm build:shared && pnpm --filter frontend-gateway build",
+    "build:backend": "pnpm build:shared && pnpm --filter backend-gateway build",
     "start": "pnpm --filter frontend-gateway start",
     "start:backend": "pnpm --filter backend-gateway start",
-    "test": "pnpm --filter @lightfish/platform-registry build && pnpm --filter frontend-gateway test",
-    "test:backend": "pnpm --filter @lightfish/platform-registry build && pnpm --filter backend-gateway test && pnpm --filter backend-gateway test:e2e",
-    "typecheck": "pnpm --filter @lightfish/platform-registry build && pnpm -r typecheck",
+    "test": "pnpm build:shared && pnpm --filter frontend-gateway test",
+    "test:backend": "pnpm build:shared && pnpm --filter backend-gateway test && pnpm --filter backend-gateway test:e2e",
+    "test:shared": "pnpm build:shared && pnpm --filter @lightfish/server-shared test && pnpm --filter @lightfish/server test",
+    "typecheck": "pnpm build:shared && pnpm -r typecheck",
     "db:generate": "pnpm --filter @lightfish/platform-registry db:generate",
     "up:postgres": "docker compose --env-file .env -f deploy/docker-compose.yml up -d postgres",
     "up:all": "docker compose --env-file .env -f deploy/docker-compose.yml up -d --build",
     "down": "docker compose --env-file .env -f deploy/docker-compose.yml down",
-    "test:unit": "pnpm --filter @lightfish/platform-registry build && pnpm --filter frontend-gateway test:unit",
-    "test:e2e": "pnpm --filter @lightfish/platform-registry build && pnpm --filter frontend-gateway test:e2e"
+    "test:unit": "pnpm build:shared && pnpm --filter frontend-gateway test:unit",
+    "test:e2e": "pnpm build:shared && pnpm --filter frontend-gateway test:e2e"
   }
 }

@@ -1,4 +1,4 @@
-import { buildHonoApp } from '@lightfish/server/shared';
+import { buildHonoApp } from '@lightfish/server-shared';
 import type { Hono } from 'hono';
 import { createOssFetcher } from './assets/oss';
 import { createLocalFetcher } from './assets/local';

@@ -44,3 +44,12 @@ export class ModuleNotFoundError extends Error {
     this.name = 'ModuleNotFoundError';
   }
 }
+
+/** 存储拒绝访问（对象存储 403，常见于签名 URL 过期或权限变更）。
+ * 与「产物不存在」区分：不算负缓存，后续请求仍回源，权限恢复后自动痊愈 */
+export class StorageAccessDeniedError extends Error {
+  constructor(url: string) {
+    super(`storage access denied (403): ${url} —— 检查存储权限或签名是否过期`);
+    this.name = 'StorageAccessDeniedError';
+  }
+}

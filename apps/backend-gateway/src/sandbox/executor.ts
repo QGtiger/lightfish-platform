@@ -1,14 +1,10 @@
 import vm from 'node:vm';
 import { LRUCache } from 'lru-cache';
-import { ServerError } from '@lightfish/server/shared';
+import { ALLOWED_BUILTINS, SANDBOX_MODULES, SANDBOX_REQUIRE_MAP, ServerError } from '@lightfish/server-shared';
 import { createSandboxConsole, requestLogStore } from './console';
 import type { RouteModule } from '../assets/types';
 import type { Logger } from '../trace/logger';
 
-/** 沙箱允许 require 的业务框架白名单（子路径也放行，如 drizzle-orm/pg-core） */
-const EXTERNAL_MODULES = ['drizzle-orm', '@lightfish/server'];
-/** 允许 require 的 Node 内置模块 */
-const ALLOWED_BUILTINS = ['path', 'crypto', 'util', 'stream', 'buffer'];
 /** 沙箱内 process.env 可见的键。数据库密码等网关配置绝不进入沙箱 */
 const ENV_ALLOWLIST = ['NODE_ENV'];
 
@@ -177,12 +173,16 @@ export class VmExecutor {
   }
 }
 
-/** 白名单校验 + 宿主 require。白名单外的模块在加载与调用时都抛错 */
+/** 白名单校验 + 宿主 require。租户产物引用旧包名时按契约映射到 @lightfish/server-shared */
 function buildWhitelistedRequire(): (id: string) => unknown {
   return (id: string) => {
-    const isAllowed = EXTERNAL_MODULES.some((m) => id === m || id.startsWith(`${m}/`));
+    const mapped = SANDBOX_REQUIRE_MAP[id];
+    if (mapped) {
+      return require(mapped);
+    }
+    const isAllowed = SANDBOX_MODULES.some((m) => id === m || id.startsWith(`${m}/`));
     const normalizedId = id.startsWith('node:') ? id.slice(5) : id;
-    const isBuiltin = ALLOWED_BUILTINS.includes(normalizedId);
+    const isBuiltin = (ALLOWED_BUILTINS as readonly string[]).includes(normalizedId);
     if (isAllowed || isBuiltin) {
       return require(id);
     }

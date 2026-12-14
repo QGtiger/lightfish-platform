@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import { ServerError, isServerError } from '@lightfish/server/shared';
+import { ServerError, isServerError } from '@lightfish/server-shared';
 import { matchRoute } from '../assets/match';
 import type { AssetStore } from '../assets/store';
 import { ManifestNotFoundError, ModuleNotFoundError } from '../assets/types';
@@ -13,10 +13,10 @@ import type { Logger } from '../trace/logger';
 const APP_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 const VERSION_PATTERN = /^(?:latest|\d+)$/;
 
-/** 与 @lightfish/server 的 RouteModule 保持同形（该类型未从 shared 导出） */
+/** 与 @lightfish/server-shared 的 RouteModule 保持同形（该类型未单独导出） */
 type RouteMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH' | 'OPTIONS' | 'HEAD';
 
-/** buildHonoApp 传入的执行器签名（来自 @lightfish/server/shared 的类型） */
+/** buildHonoApp 传入的执行器签名（来自 @lightfish/server-shared 的类型） */
 export type DynamicRouteExecutor = (
   c: Context<any>,
   requestPath: string,

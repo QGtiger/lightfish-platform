@@ -23,6 +23,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/frontend-gateway/package.json apps/frontend-gateway/
 COPY apps/backend-gateway/package.json apps/backend-gateway/
 COPY packages/registry/package.json packages/registry/
+COPY packages/server-shared/package.json packages/server-shared/
+COPY packages/server/package.json packages/server/
 RUN pnpm install --frozen-lockfile
 
 FROM base AS build
@@ -30,19 +32,24 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/frontend-gateway/node_modules ./apps/frontend-gateway/node_modules
 COPY --from=deps /app/apps/backend-gateway/node_modules ./apps/backend-gateway/node_modules
 COPY --from=deps /app/packages/registry/node_modules ./packages/registry/node_modules
+COPY --from=deps /app/packages/server-shared/node_modules ./packages/server-shared/node_modules
+COPY --from=deps /app/packages/server/node_modules ./packages/server/node_modules
 COPY . .
-# 先构建共享包：两个网关引用的都是它的构建产物
+# 先构建共享包：两个网关引用的都是它们的构建产物
 RUN pnpm --filter @lightfish/platform-registry build \
+    && pnpm --filter @lightfish/server-shared build \
     && pnpm --filter frontend-gateway build \
     && pnpm --filter backend-gateway build
 
-# 只装生产依赖，运行用
+# 只装两个网关的生产依赖（沿依赖图收 packages/registry、server-shared；不装工具链 packages/server）
 FROM base AS prod-deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/frontend-gateway/package.json apps/frontend-gateway/
 COPY apps/backend-gateway/package.json apps/backend-gateway/
 COPY packages/registry/package.json packages/registry/
-RUN pnpm install --frozen-lockfile --prod
+COPY packages/server-shared/package.json packages/server-shared/
+COPY packages/server/package.json packages/server/
+RUN pnpm install --prod --frozen-lockfile --filter frontend-gateway... --filter backend-gateway...
 
 # 运行阶段按 APP 只带一个应用的生产依赖和构建产物，用镜像自带的非 root 用户运行
 FROM ${BASE_IMAGE} AS runtime
@@ -53,10 +60,13 @@ WORKDIR /app
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=prod-deps --chown=node:node /app/apps/${APP}/node_modules ./apps/${APP}/node_modules
 COPY --from=prod-deps --chown=node:node /app/packages/registry/node_modules ./packages/registry/node_modules
+COPY --from=prod-deps --chown=node:node /app/packages/server-shared/node_modules ./packages/server-shared/node_modules
 COPY --from=build --chown=node:node /app/apps/${APP}/dist ./apps/${APP}/dist
 COPY --from=build --chown=node:node /app/packages/registry/dist ./packages/registry/dist
+COPY --from=build --chown=node:node /app/packages/server-shared/dist ./packages/server-shared/dist
 COPY --chown=node:node apps/${APP}/package.json ./apps/${APP}/
 COPY --chown=node:node packages/registry/package.json ./packages/registry/
+COPY --chown=node:node packages/server-shared/package.json ./packages/server-shared/
 USER node
 WORKDIR /app/apps/${APP}
 EXPOSE ${APP_PORT}

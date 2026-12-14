@@ -1,0 +1,76 @@
+{
+  "name": "@lightfish/server",
+  "version": "0.0.26",
+  "description": "CLI tool for lightfish server",
+  "bin": {
+    "lightfish-server": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "types": "./dist/api/index.d.mts",
+      "import": "./dist/api/index.mjs"
+    },
+    "./plugin": {
+      "types": "./dist/plugin/vitePlugin.d.ts",
+      "default": "./dist/plugin/vitePlugin.js"
+    },
+    "./shared": {
+      "types": "./dist/shared/index.d.ts",
+      "default": "./dist/shared/index.js"
+    }
+  },
+  "scripts": {
+    "bin:start": "tsx src/cli.ts",
+    "bin:dev": "tsx src/cli.ts dev",
+    "bin:build": "tsx src/cli.ts build",
+    "bin:init": "tsx src/cli.ts init",
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build",
+    "watch": "tsup --watch"
+  },
+  "keywords": [
+    "cli",
+    "server",
+    "hono"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@hono/node-server": "^1.13.9",
+    "@lightfish/server-shared": "workspace:^",
+    "@types/pg": "^8.20.0",
+    "axios": "^1.6.2",
+    "chokidar": "^4.0.3",
+    "commander": "^11.1.0",
+    "dotenv": "^9.0.2",
+    "drizzle-kit": "^0.31.10",
+    "esbuild": "^0.25.1",
+    "get-port": "^5.1.1",
+    "hono": "^4.7.2",
+    "prompts": "^2.4.2",
+    "tsx": "^3.12.7"
+  },
+  "peerDependencies": {
+    "drizzle-orm": "^0.45.2",
+    "pg": "^8.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.6.0",
+    "@types/prompts": "^2.4.9",
+    "tsup": "^8.5.1",
+    "typescript": "^5.2.2",
+    "vite": "^8.0.9",
+    "vitest": "^4.1.2"
+  }
+}
