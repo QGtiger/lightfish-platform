@@ -53,13 +53,17 @@ server {
     # 管理接口 /routers/* 靠令牌保护。想再严一点，可以单独给它加一段 location，
     # 用 allow / deny 限制来源 IP。
 
-    # 以后接入后端网关时，把 /api/ 转给它，其余请求仍然走前端网关：
-    # location /api/ {
-    #     proxy_pass http://127.0.0.1:3001;
-    #     proxy_http_version 1.1;
-    #     proxy_set_header Host              $host;
-    #     proxy_set_header X-Real-IP         $remote_addr;
-    #     proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-    #     proxy_set_header X-Forwarded-Proto $scheme;
-    # }
+    # API 走后端网关（:3001），其余请求仍然走前端网关。
+    # 没部署后端网关时把这一段注释掉即可：
+    location /api/ {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # 动态 API 允许更长的执行时间（网关侧还有自己的 handler 超时）
+        proxy_read_timeout 60s;
+    }
 }

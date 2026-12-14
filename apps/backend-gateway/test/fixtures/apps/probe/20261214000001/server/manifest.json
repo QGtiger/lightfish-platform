@@ -1,0 +1,16 @@
+{
+  "routes": [
+    { "pattern": "/hello", "file": "hello.js", "params": [] },
+    { "pattern": "/users/:id", "file": "hello.js", "params": ["id"] },
+    { "pattern": "/users/admin", "file": "admin.js", "params": [] },
+    { "pattern": "/method", "file": "method.js", "params": [] },
+    { "pattern": "/loop", "file": "loop.js", "params": [] },
+    { "pattern": "/hang", "file": "hang.js", "params": [] },
+    { "pattern": "/boom", "file": "boom.js", "params": [] },
+    { "pattern": "/requirex", "file": "requirex.js", "params": [] },
+    { "pattern": "/env", "file": "env-probe.js", "params": [] },
+    { "pattern": "/response", "file": "response.js", "params": [] },
+    { "pattern": "/missing", "file": "nope.js", "params": [] },
+    { "pattern": "/busererror", "file": "server-error.js", "params": [] }
+  ]
+}

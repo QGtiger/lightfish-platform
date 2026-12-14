@@ -1,0 +1,54 @@
+import { validateEnvironment } from './environment';
+
+const base = { DATABASE_URL: 'postgres://u:p@localhost:5432/db' } as Record<string, unknown>;
+
+describe('环境变量校验', () => {
+  it('缺 DATABASE_URL 时报错并指出这一项', () => {
+    expect(() => validateEnvironment({ LOCAL_DEV_DIR: './apps' })).toThrow(/DATABASE_URL: 未配置/);
+  });
+
+  it('产物存储两个都没配时一次列出问题', () => {
+    expect(() => validateEnvironment({ ...base })).toThrow(/OSS_BASE_URL \/ LOCAL_DEV_DIR: 需要配置其中一个/);
+  });
+
+  it('产物存储两个都配时报错（互斥）', () => {
+    const env = { ...base, OSS_BASE_URL: 'https://oss.example.com', LOCAL_DEV_DIR: './apps' };
+    expect(() => validateEnvironment(env)).toThrow(/只能配置一个/);
+  });
+
+  it('合法配置走默认值', () => {
+    const config = validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps' });
+    expect(config).toMatchObject({
+      port: 3001,
+      storage: { kind: 'local', dir: './apps' },
+      handlerTimeoutMs: 10_000,
+      fetchTimeoutMs: 10_000,
+      manifestCacheMax: 500,
+      moduleCacheMax: 1000,
+      negativeCacheTtlMs: 5000,
+      logLevel: 'info',
+    });
+  });
+
+  it('OSS_BASE_URL 生效并去掉结尾斜杠', () => {
+    const config = validateEnvironment({ ...base, OSS_BASE_URL: 'https://oss.example.com/' });
+    expect(config.storage).toEqual({ kind: 'oss', baseUrl: 'https://oss.example.com' });
+  });
+
+  it('非法的数值默认值不通过', () => {
+    expect(() => validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', HANDLER_TIMEOUT_MS: 'abc' })).toThrow(
+      /HANDLER_TIMEOUT_MS/,
+    );
+    expect(() => validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', PORT: '0' })).toThrow(/PORT/);
+  });
+
+  it('.env 里留空的值当作没配置', () => {
+    const config = validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', PORT: '  ' });
+    expect(config.port).toBe(3001);
+  });
+
+  it('负缓存允许显式为 0（关闭）', () => {
+    const config = validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', NEGATIVE_CACHE_TTL_MS: '0' });
+    expect(config.negativeCacheTtlMs).toBe(0);
+  });
+});

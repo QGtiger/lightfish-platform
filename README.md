@@ -26,18 +26,30 @@
 ```
 .
 ├── apps/
-│   └── frontend-gateway/        前端网关
+│   ├── frontend-gateway/        前端网关
+│   │   ├── src/
+│   │   │   ├── common/          统一的响应包络和错误处理
+│   │   │   ├── config/          环境变量及其校验
+│   │   │   ├── modules/
+│   │   │   │   ├── gateway/     页面入口
+│   │   │   │   ├── health/      健康检查
+│   │   │   │   └── routers/     应用接入配置（DTO、管理接口）
+│   │   │   ├── app.module.ts
+│   │   │   └── main.ts
+│   │   ├── test/                端到端测试
+│   │   └── vitest.config*.mts
+│   └── backend-gateway/         后端网关
 │       ├── src/
-│       │   ├── common/          统一的响应包络和错误处理
+│       │   ├── assets/          产物获取：OSS / 本地目录 + 缓存
 │       │   ├── config/          环境变量及其校验
-│       │   ├── modules/
-│       │   │   ├── gateway/     页面入口
-│       │   │   ├── health/      健康检查
-│       │   │   └── routers/     应用接入配置（DTO、管理接口）
-│       │   ├── app.module.ts
+│       │   ├── dispatch/        /api/* 执行流程
+│       │   ├── health/          健康检查
+│       │   ├── registry/        只读 apps 表，解析 latest、拦截停用
+│       │   ├── sandbox/         node:vm 沙箱执行器
+│       │   ├── trace/           请求 trace 与日志
+│       │   ├── app.ts           组装
 │       │   └── main.ts
-│       ├── test/                端到端测试
-│       └── vitest.config*.mts
+│       └── test/                端到端测试 + fixture 产物
 ├── packages/
 │   └── registry/                应用接入配置的表结构，两个网关共用
 │       └── src/
@@ -47,8 +59,8 @@
 │           ├── data-source.ts   给 TypeORM 命令行用
 │           └── index.ts
 ├── deploy/
-│   ├── Dockerfile
-│   ├── docker-compose.yml       网关 + PostgreSQL
+│   ├── Dockerfile               两个网关共用，构建参数 APP 选择打包哪个
+│   ├── docker-compose.yml       两个网关 + PostgreSQL
 │   └── nginx.conf.example       放到 Nginx 后面的参考配置
 ├── .dockerignore
 ├── .env.example
@@ -61,13 +73,16 @@
 
 | 命令 | 作用 |
 | --- | --- |
-| `pnpm dev` | 先构建共享包，再本地启动网关，改动后自动重启 |
-| `pnpm build`、`pnpm start` | 构建、运行构建产物 |
+| `pnpm dev` | 先构建共享包，再本地启动前端网关，改动后自动重启 |
+| `pnpm dev:backend` | 本地启动后端网关（固定 3001 端口） |
+| `pnpm build`、`pnpm start` | 构建、运行构建产物（前端网关） |
+| `pnpm build:backend`、`pnpm start:backend` | 构建、运行后端网关 |
 | `pnpm up:postgres` | 只启动 PostgreSQL |
-| `pnpm up:all` | 构建镜像并启动网关 + PostgreSQL |
+| `pnpm up:all` | 构建镜像并启动两个网关 + PostgreSQL |
 | `pnpm down` | 停止并删除容器，数据卷保留 |
 | `pnpm typecheck` | 类型检查（先构建共享包） |
-| `pnpm test`、`pnpm test:unit`、`pnpm test:e2e` | 测试（先构建共享包） |
+| `pnpm test`、`pnpm test:unit`、`pnpm test:e2e` | 前端网关的测试（先构建共享包） |
+| `pnpm test:backend` | 后端网关的测试（单元 + 端到端） |
 | `pnpm db:generate` | 生成数据库迁移（在共享包里执行） |
 
 `dev`、`build`、`test`、`typecheck` 都会先构建 `packages/registry`（frontend-gateway 引用的是它的构建产物）。要持续改共享包的话，另开一个终端跑 `pnpm --filter @lightfish/platform-registry build:watch`，根目录的命令就不再重复构建。
@@ -207,7 +222,67 @@ curl -X POST http://localhost:3000/routers/app/deploy \
 
 `deploy` 里的 `domain`、`path`、`enable`、`config` 只在新建 app 时生效，之后要改用 `update`。同一个 app 的 `version` 不能重复。
 
-## 健康检查
+## 后端网关
+
+`apps/backend-gateway`（:3001）：`/api/{appName}/{version}/*` 的统一入口。按「应用名 + 版本」从产物存储热加载该版本的 API 代码，在 `node:vm` 沙箱里执行，统一返回 `{ success, data, code }`。
+
+### 产物约定
+
+每个应用每个版本一份产物，路径约定与前端静态资源同一棵存储树：
+
+```
+{存储根}/{appName}/{version}/server/manifest.json   路由清单：pattern -> 文件
+{存储根}/{appName}/{version}/server/*.js            路由模块（CommonJS，default 导出 handler）
+```
+
+产物由业务仓库的 `lightfish-server build` 生成（路由文件约定见该工具链的 SKILL.md），先传代码、最后传 manifest。
+
+handler 里 `c.get('db')` 拿共享连接池的 Drizzle 实例、`c.get('params')` 拿路由参数、`c.get('appName'/'version')` 拿租户信息；`return` 数据、`throw ServerError`，包络由网关统一处理。
+
+### 版本解析与停用
+
+- URL 里的 `version` 是具体版本号，或 `latest`——后者查 `apps` 表的当前版本（缓存几秒）。
+- **应用不存在或已停用时，`latest` 和固定版本的请求都返回 `code: 404`**：页面 404 的同时 API 整体下线。启用的应用，所有历史版本的固定版本请求照常可调（发布/回滚期间新旧版本共存）。
+- 网关不校验版本号是否在发布历史里：不存在的版本走「manifest 缺失 → `code: 404`」（带短暂负缓存）。
+
+### 环境变量
+
+| 变量 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `PORT` | | `3001` | 监听端口，容器内固定 3001 |
+| `DATABASE_URL` | 是 | | 与前端网关共用同一个 PostgreSQL |
+| `OSS_BASE_URL` | 二选一 | | 产物存储的 HTTP 基址（容器部署用） |
+| `LOCAL_DEV_DIR` | 二选一 | | 本地产物目录（本地开发用，与 OSS_BASE_URL 互斥） |
+| `HANDLER_TIMEOUT_MS` | | `10000` | handler 单次执行超时，超时返回 `code: 503` |
+| `FETCH_TIMEOUT_MS` | | `10000` | 拉取产物的超时 |
+| `MANIFEST_CACHE_MAX` | | `500` | manifest 缓存条数上限 |
+| `MODULE_CACHE_MAX` | | `1000` | 编译后模块的缓存条数上限 |
+| `NEGATIVE_CACHE_TTL_MS` | | `5000` | manifest 缺失的负缓存时长，0 表示不缓存 |
+| `LOG_LEVEL` | | `info` | `error` / `warn` / `info` / `debug` |
+
+沙箱内的代码只看到白名单环境变量（默认仅 `NODE_ENV`），数据库密码等网关配置对业务代码不可见。
+
+### 健康检查（:3001）
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /health/live` | 进程活着就返回 ok |
+| `GET /health/ready` | 数据库连通且接入配置完成首次加载才返回 ok |
+| `GET /health` | 汇总，未就绪时 503 |
+
+### 部署
+
+`deploy/docker-compose.yml` 里有 `backend-gateway` 服务，与前端网关共用镜像（构建参数 `APP` 区分）和数据库。`.env` 里需要配 `OSS_BASE_URL`（或 `LOCAL_DEV_DIR`）。Nginx 转发见 `deploy/nginx.conf.example` 的 `location /api/` 段（已默认启用）。
+
+### 测试
+
+```bash
+pnpm test:backend    # 单元测试 + 端到端测试
+```
+
+端到端测试用 `backend_gateway_test` 库（没有会自动创建），按共享包的迁移建表，产物走 `apps/backend-gateway/test/fixtures/`，与开发库互不影响。
+
+## 健康检查（前端网关 :3000）
 
 | 接口 | 说明 |
 | --- | --- |
@@ -260,5 +335,5 @@ pnpm db:generate src/migrations/迁移名
 ## 规划
 
 - [x] 前端网关
-- [ ] 后端网关
+- [x] 后端网关
 - [ ] 命令行工具

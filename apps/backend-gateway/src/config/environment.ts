@@ -1,0 +1,116 @@
+/**
+ * 网关需要的全部环境变量，启动时逐项校验。
+ * 校验失败一次列出所有问题，方便对照 .env 修改。
+ */
+
+export const LOG_LEVELS = ['error', 'warn', 'info', 'debug'] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
+/** 产物存储的两种实现，容器部署用 OSS，本地开发用目录 */
+export type StorageConfig =
+  | { kind: 'oss'; baseUrl: string }
+  | { kind: 'local'; dir: string };
+
+export interface GatewayConfig {
+  port: number;
+  databaseUrl: string;
+  storage: StorageConfig;
+  /** handler 单次执行的超时（毫秒） */
+  handlerTimeoutMs: number;
+  /** 拉取产物的超时（毫秒） */
+  fetchTimeoutMs: number;
+  /** manifest 缓存条数上限 */
+  manifestCacheMax: number;
+  /** 编译后模块的缓存条数上限 */
+  moduleCacheMax: number;
+  /** manifest 缺失的负缓存时长（毫秒），0 表示不缓存 */
+  negativeCacheTtlMs: number;
+  logLevel: LogLevel;
+}
+
+/** .env 里留空的值（如 `PORT=`）当作没配置，走默认值 */
+function stripBlanks(config: Record<string, unknown>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(config).filter(([, v]) => String(v ?? '').trim() !== ''),
+  ) as Record<string, string>;
+}
+
+function parsePositiveInt(
+  problems: string[],
+  name: string,
+  raw: string | undefined,
+  fallback: number,
+): number {
+  if (raw === undefined) {
+    return fallback;
+  }
+  const value = Number.parseInt(raw, 10);
+  if (!Number.isFinite(value) || value < 1) {
+    problems.push(`  - ${name}: 应为不小于 1 的整数，当前是 "${raw}"`);
+    return fallback;
+  }
+  return value;
+}
+
+/**
+ * 校验环境变量。只读环境变量；.env 由启动方（main.ts 的 readEnvFile 或 node --env-file）加载。
+ * 失败时抛出错误，把所有问题一次列出来。
+ */
+export function validateEnvironment(env: Record<string, unknown>): GatewayConfig {
+  const vars = stripBlanks(env);
+  const problems: string[] = [];
+
+  const databaseUrl = vars.DATABASE_URL;
+  if (!databaseUrl) {
+    problems.push('  - DATABASE_URL: 未配置');
+  }
+
+  const hasOss = vars.OSS_BASE_URL !== undefined;
+  const hasLocal = vars.LOCAL_DEV_DIR !== undefined;
+  let storage: StorageConfig;
+  if (hasOss && hasLocal) {
+    problems.push('  - OSS_BASE_URL / LOCAL_DEV_DIR: 只能配置一个，避免歧义');
+    storage = { kind: 'local', dir: vars.LOCAL_DEV_DIR };
+  } else if (hasOss) {
+    storage = { kind: 'oss', baseUrl: vars.OSS_BASE_URL.replace(/\/+$/, '') };
+  } else if (hasLocal) {
+    storage = { kind: 'local', dir: vars.LOCAL_DEV_DIR };
+  } else {
+    problems.push('  - OSS_BASE_URL / LOCAL_DEV_DIR: 需要配置其中一个作为产物存储');
+    storage = { kind: 'local', dir: './local-apps' };
+  }
+
+  const logLevel = (vars.LOG_LEVEL ?? 'info') as LogLevel;
+  if (!LOG_LEVELS.includes(logLevel)) {
+    problems.push(`  - LOG_LEVEL: 应为 ${LOG_LEVELS.join(' / ')} 之一，当前是 "${vars.LOG_LEVEL}"`);
+  }
+
+  const config: GatewayConfig = {
+    port: parsePositiveInt(problems, 'PORT', vars.PORT, 3001),
+    databaseUrl: databaseUrl ?? '',
+    storage,
+    handlerTimeoutMs: parsePositiveInt(problems, 'HANDLER_TIMEOUT_MS', vars.HANDLER_TIMEOUT_MS, 10_000),
+    fetchTimeoutMs: parsePositiveInt(problems, 'FETCH_TIMEOUT_MS', vars.FETCH_TIMEOUT_MS, 10_000),
+    manifestCacheMax: parsePositiveInt(problems, 'MANIFEST_CACHE_MAX', vars.MANIFEST_CACHE_MAX, 500),
+    moduleCacheMax: parsePositiveInt(problems, 'MODULE_CACHE_MAX', vars.MODULE_CACHE_MAX, 1000),
+    // 负缓存允许 0（关闭），单独解析
+    negativeCacheTtlMs: (() => {
+      const raw = vars.NEGATIVE_CACHE_TTL_MS;
+      if (raw === undefined) {
+        return 5000;
+      }
+      const value = Number.parseInt(raw, 10);
+      if (!Number.isFinite(value) || value < 0) {
+        problems.push(`  - NEGATIVE_CACHE_TTL_MS: 应为不小于 0 的整数，当前是 "${raw}"`);
+        return 5000;
+      }
+      return value;
+    })(),
+    logLevel: LOG_LEVELS.includes(logLevel) ? logLevel : 'info',
+  };
+
+  if (problems.length > 0) {
+    throw new Error(`环境变量校验失败，请检查 .env：\n${problems.join('\n')}`);
+  }
+  return config;
+}
