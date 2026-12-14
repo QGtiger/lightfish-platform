@@ -36,7 +36,7 @@
 
 - [x] 6.1 发布前检查：旧凭据已失效（2026-12-14 实测旧密码认证失败、新密码连接成功）；端口保留为使用者决定，残余风险已知情。
 - [x] 6.2 发布物凭据检查：对两个包的 `dist/` 与随包文件执行 2.2 的特征检查。验证：无匹配；有匹配则停止发布。
-- [ ] 6.3 发布：`pnpm publish --filter @lightfish/server-shared`（0.1.0 首发），随后 `pnpm publish --filter @lightfish/server`（0.0.26，依赖 `^0.1.0`）；npm 账号操作由使用者执行或提供登录态。验证：`npm view @lightfish/server-shared version`、`npm view @lightfish/server version` 与预期一致；安装 `@lightfish/server@0.0.26` 复查 dist 无连接串。
+- [x] 6.3 发布：`@lightfish/server-shared@0.1.0` 与 `@lightfish/server@0.0.26` 均已发布（使用者执行，shared 首发）。收尾验证发现 0.0.26 的 /api 声明引用 axios 命名空间（TS2503，消费方 skipLibCheck:false 即报），补发 `0.0.27`（声明去 axios 化）。验证：`npm view` 两包版本符合；真实安装 0.0.27 复查 dist 无连接串、消费方 tsc（无 axios、skipLibCheck:false）exit 0。
 - [x] 6.4 SKILL.md 路由约定补流式说明：handler 需尽早 `return new Response(stream)`；await 到流结束的写法会撞 handler 执行超时（10 秒 → 503）。验证：SKILL.md 含该条目，随包分发路径正确。
 
 ## 7. 集成检查

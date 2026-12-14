@@ -1,6 +1,6 @@
 ---
 name: lightfish-router-api
-description: lightfish-server 全栈开发指南，涵盖 Schema 定义、后端路由开发、前端 apiRequest 调用，以及从数据库到接口的完整工作流
+description: lightfish-server 全栈开发约定。在创建或修改 server/schema（数据库表）、server/router（约定式路由 Handler）、执行 lightfish-server 命令（dev / build / db push），或在 src/ 前端中调用后端 API（apiRequest）时使用本约定。
 ---
 
 # lightfish-server 全栈开发指南
@@ -10,12 +10,11 @@ description: lightfish-server 全栈开发指南，涵盖 Schema 定义、后端
 ```
 项目根/
 ├── src/                          # 前端应用
-├── server/                       # lightfish-server 后端
-│   ├── schema/index.ts           # Drizzle ORM 数据库 Schema
-│   ├── router/                   # 约定式路由目录
-│   │   └── <module>/index.ts     # 路由入口
-│   └── migrations/               # 数据库迁移文件（自动生成，勿手动编辑）
-├── lightfish-server.config.js    # 后端配置
+├── server/
+│   ├── schema/index.ts           # Drizzle 数据库 Schema（pgSchema 命名空间隔离）
+│   ├── router/                   # 约定式路由：目录即 URL，仅 index.ts / index.js 是路由
+│   └── migrations/               # 数据库迁移（db push 自动生成，勿手动编辑）
+├── lightfish-server.config.js    # 工具链配置
 └── vite.config.ts                # 前端构建配置
 ```
 
@@ -26,9 +25,15 @@ import { defineConfig } from '@lightfish/server';
 
 export default defineConfig({
   apiDir: './server/router',
-  appName: 'myapp',  // 数据库 schema 前缀 & 路由前缀
+  // 数据库 schema 前缀；同时是 API 租户名（URL 形如 /api/{appName}/{version}/...）
+  appName: 'myapp',
+  // 数据库连接（必须）：config 声明与环境变量 DATABASE_URL 二选一，
+  // 都没有时 dev / db 命令会直接报「数据库连接未配置」
+  databaseUrl: 'postgres://user:password@localhost:5432/myapp_dev',
 });
 ```
+
+> ⚠️ 工具链**不会自动读取 `.env`**。要使用环境变量，请以 `DATABASE_URL=... lightfish-server dev` 的方式传入，或自己在 config.js 里加载（如 `import 'dotenv/config'`）。最省心的方式是把连接串直接写在 config 的 `databaseUrl`。
 
 ---
 
@@ -88,6 +93,7 @@ export const usersTable = appSchema.table("users", {
 - 只有 `index.ts` / `index.js` 被识别为路由文件
 - 目录名即 URL 路径名（区分大小写）
 - `[paramName]` 格式的目录名表示动态参数
+- 名为 `schema` / `shared` 的目录会被扫描忽略，可用来放辅助代码
 
 ```
 server/router/
@@ -109,6 +115,7 @@ server/router/
 
 ```ts
 import type { ContextWithDb } from '@lightfish/server';
+import { ServerError } from '@lightfish/server/shared';
 
 // 方法约束（可选）
 export const method = 'POST';
@@ -121,7 +128,7 @@ export default async function handler(c: ContextWithDb) {
   // 1. 获取数据库
   const db = c.get('db');
   if (!db) {
-    throw new Error('Database not configured');
+    throw new ServerError('数据库未配置', 503);
   }
 
   // 2. 读取请求体
@@ -198,6 +205,8 @@ export default async function handler(c: ContextWithDb) {
 
 ### 2.7 响应与错误
 
+**HTTP 状态码恒为 200**，真实状态码只出现在 `code` 字段；前端以 `success` 和 `code` 为准。
+
 **成功**：直接 return 业务数据，框架统一包装：
 
 ```ts
@@ -205,7 +214,28 @@ return { id: 1, email: 'a@b.com' };
 // 实际响应: { "success": true, "data": { "id": 1, "email": "a@b.com" }, "code": 200 }
 ```
 
-**流式响应（SSE 等）**：必须**尽早 return 一个包着流的 `Response`**，让流在返回之后继续 pump：
+**错误码速查**：
+
+| 场景 | 写法 | 结果 code |
+|---|---|---|
+| 业务错误（默认） | `throw new ServerError('消息')` | 400 |
+| 自定义业务码 | `throw new ServerError('消息', 1001)` | 自定义 |
+| 系统异常 | `throw new Error('...')` | 500 |
+| 请求方法不符 | `method` 声明之外的请求 | 405 |
+| 路径未命中 / 版本无产物 | —— | 404 |
+| handler 执行超时（默认 10 秒） | —— | 503 |
+
+```ts
+import { ServerError } from '@lightfish/server/shared';
+
+throw new ServerError('用户不存在');        // code 400
+throw new ServerError('余额不足', 1001);    // code 1001
+throw new Error('系统异常');                // code 500
+```
+
+### 2.8 流式响应（SSE 等）
+
+必须**尽早 return 一个包着流的 `Response`**，让流在返回之后继续 pump：
 
 ```ts
 import { streamSSE } from 'hono/streaming';
@@ -223,22 +253,7 @@ export default (c) =>
 
 ⚠️ 不要写成「先 await 整个流跑完再 return」——handler 执行有超时（默认 10 秒，超时返回 `code: 503`），只有尽早返回 `Response`，流才不受超时约束（由客户端断开与网关层超时接管）。
 
-**错误**：throw 异常，框架统一捕获：
-
-```ts
-import { ServerError } from '@lightfish/server/shared';
-
-// 通用业务错误（code=400）
-throw new ServerError('用户不存在');
-
-// 自定义业务码
-throw new ServerError('余额不足', 1001);
-
-// 也可直接 throw Error（code=500）
-throw new Error('系统异常');
-```
-
-### 2.8 import schema 的相对路径
+### 2.9 import schema 的相对路径
 
 | 文件位置 | import 路径 |
 |---|---|
@@ -248,21 +263,19 @@ throw new Error('系统异常');
 
 ---
 
-## 三、Schema 变更与数据库同步
+## 三、数据库连接与 Schema 同步
+
+**数据库连接（必须）**：`config.databaseUrl` 或环境变量 `DATABASE_URL` 二选一；都没配置时 `dev` / `db` 命令直接报错（工具链不会自动读取 `.env`，见「项目结构速览」）。
 
 修改 `server/schema/` 后，**必须**在项目根目录执行以下命令将变更同步到数据库：
 
 ```bash
-# 推荐（已安装全局 lightfish-server）
 lightfish-server db push
-
-# 或
-npx lightfish-server db push
 ```
 
 **重要规则**：
 - **禁止**直接执行 `drizzle-kit` 或 `npx drizzle-kit`，其配置由 `lightfish-server` 统一管理
-- 执行 `db push` 会自动处理 schema 命名空间和迁移记录（迁移历史表写入 `{appName}` schema 下的 `__drizzle_migrations`）
+- `db push` 会自动创建 `{appName}` schema 命名空间，并把迁移历史写入其中的 `__drizzle_migrations` 表
 
 ---
 
@@ -279,12 +292,12 @@ import { apiRequest } from '@lightfish/server/api';
 **签名与返回类型**：
 
 ```ts
-apiRequest<T = any>(
-  path: string,           // 以 / 开头，对应 server/router/ 下的路径
-  config?: AxiosRequestConfig  // axios 配置（method, data, headers 等）
+apiRequest<T = unknown>(
+  path: string,                    // 以 / 开头，对应 server/router/ 下的路径
+  config?: XybotApiRequestConfig   // { method?, headers?, params?, timeout?, data?, signal? }
 ): Promise<{
   success: boolean;
-  data?: T;
+  data: T;
   message?: string;
   code: number;
 }>
@@ -295,7 +308,7 @@ apiRequest<T = any>(
 ```ts
 // GET 请求
 const res = await apiRequest<{ id: number; name: string }>('/users');
-if (res.success && res.data) {
+if (res.success) {
   console.log(res.data);
 }
 
@@ -311,7 +324,7 @@ const res = await apiRequest(`/users/${userId}`);
 
 ### 4.2 path 规则
 
-`path` 以 `/` 开头，对应 `server/router/` 下的文件路径。无需、也不应手动拼写 `/api/{appName}/{version}` 前缀，`apiRequest` 内部自动拼接。
+`path` 以 `/` 开头，对应 `server/router/` 下的文件路径。无需、也不应手动拼写 `/api/{appName}/{version}` 前缀，`apiRequest` 内部自动拼接（版本取自页面注入的运行时配置，发布与回滚不影响前端代码）。
 
 ---
 
@@ -338,6 +351,7 @@ export const surveysTable = appSchema.table("surveys", {
 
 ```bash
 lightfish-server db push
+# 前提：数据库连接已配置（见「三」），否则命令会报「数据库连接未配置」
 ```
 
 ### 5.3 写路由
@@ -352,7 +366,7 @@ export const method = ['GET', 'POST'];
 
 export default async function surveys(c: ContextWithDb) {
   const db = c.get('db');
-  if (!db) throw new ServerError('Database not configured', 503);
+  if (!db) throw new ServerError('数据库未配置', 503);
 
   if (c.req.method === 'POST') {
     const body = await c.req.json<{ title: string }>();
@@ -386,29 +400,44 @@ const res = await apiRequest<{ id: number; title: string }>('/surveys', {
 
 ---
 
-## 六、生产环境约束
+## 六、生产环境约束（dev 与线上差异）
 
-本地 dev 是 Node.js 直接 `import()`，线上是 **VM2 沙盒 + CJS**。关键差异：
+本地 dev 是 Node.js 直接执行路由源码；线上是后端网关加载 **esbuild 产物（CJS）** 并在 `node:vm` 沙箱中执行。关键差异：
 
-- 代码经 esbuild 打包为 CJS，**大部分 npm 依赖会被内联 bundle**，直接可用
-- 仅 `EXTERNAL_PACKAGES`（`drizzle-orm`、`@lightfish/server/shared`）会留成 `require()` 调用，VM2 需允许
-- 显式 **不可用**：`fs`、`import.meta`、`process.env`、`Buffer` — esbuild 无法内联 builtin 模块
+- npm 依赖默认被 esbuild **内联**进产物，纯 JS 包正常 import 即可
+- 仅 `BUILD_EXTERNALS`（`drizzle-orm`、`pg`、`@lightfish/server` 及其子路径）保留为运行时 `require`
+- 沙箱提供这些全局：`Buffer`、`fetch`、`URL`、`FormData`、`Response`、`ReadableStream`、`TextEncoder` / `TextDecoder`、`setTimeout` / `setInterval` / `clearTimeout`、`AbortSignal`
+- `process.env` 可用但**已收窄**：仅白名单键可见（默认只有 `NODE_ENV`），不要依赖其他变量
+- **不要 import `pg`**：构建能过（保留 external），线上会被沙箱以 `module "pg" is not allowed in sandbox` 拒绝——数据库一律用 `c.get('db')`
+- **不可用**：`fs` 等未在白名单内的内置模块、子进程、监听端口、`import.meta`（产物为 CJS）
 
-所以写代码时正常 import 纯 JS 的 npm 包即可，esbuild 会帮 bundle 进去。怀疑不一致时：`npx lightfish-server build` → 检查 `dist/server/` 下产物看依赖是否被正确内联。
+怀疑不一致时：`lightfish-server build` → 检查 `dist/server/` 产物中依赖是否按预期内联或保留。
+
+---
+
+## 常见错误速查
+
+| 症状 | 原因与处理 |
+|---|---|
+| `db push` / `dev` 报「数据库连接未配置」 | config 的 `databaseUrl` 与 `DATABASE_URL` 都没配，二选一补上 |
+| 线上 500：`module "xxx" is not allowed in sandbox` | import 了沙箱白名单外的模块；尤其 `pg`——构建能过、线上被拒，改用 `c.get('db')` |
+| 线上 500：`Cannot find module 'xxx'` | 依赖没被内联成功，重新 `lightfish-server build` 并检查 `dist/server/` |
+| 流式路由线上 503 | handler 里 await 到流结束——改为尽早 `return new Response(stream)` |
+| 前端 tsc 报 TS2503 / axios 命名空间 | 升级 `@lightfish/server` ≥ 0.0.27 |
 
 ---
 
 ## 检查清单
 
+- [ ] 数据库连接已配置（config 的 `databaseUrl` 或环境变量 `DATABASE_URL`）
 - [ ] 改 schema 后在项目根执行 `lightfish-server db push`（勿直接 `drizzle-kit`）
-- [ ] 路由文件必须是 `index.ts`（非 `index.ts` 不会被识别）
+- [ ] 路由文件必须是 `index.ts` / `index.js`（其他文件名不会被识别）
 - [ ] 动态参数目录名用方括号 `[param]`
 - [ ] Handler 默认导出 + `ContextWithDb` 类型标注
 - [ ] 使用数据库时先 `c.get('db')` 并判空
-- [ ] 请求体用 `c.req.json<T>()` 读取
-- [ ] 动态参数用 `c.get('params')` 获取
-- [ ] 成功 return 业务数据；错误 `throw new ServerError()` / `throw new Error()`
+- [ ] 请求体用 `c.req.json<T>()` 读取；动态参数用 `c.get('params')` 获取
+- [ ] 成功 return 业务数据；错误 `throw new ServerError()`（错误码见 2.7 速查）
 - [ ] HTTP 方法约束用 `export const method = 'METHOD'` 声明
-- [ ] 前端统一用 `apiRequest` 调本地后端
-- [ ] `apiRequest` 的 `path` 以 `/` 开头，对应 `server/router/` 下的文件路径
-- [ ] 不使用 esbuild 无法内联的内容（`fs`、`import.meta`、`process.env`、`Buffer`）
+- [ ] 流式响应尽早 `return new Response(stream)`，不要 await 到流结束
+- [ ] 不 import `pg` / `fs` 等沙箱外依赖；不依赖白名单外的 `process.env`
+- [ ] 前端统一用 `apiRequest` 调本地后端，`path` 以 `/` 开头
