@@ -31,7 +31,9 @@ export interface Gateway {
 export async function createGateway(config: GatewayConfig, deps?: Partial<GatewayDeps>): Promise<Gateway> {
   const logger = deps?.logger ?? createConsoleLogger(config.logLevel);
 
-  const registry = deps?.registry ?? (await AppRegistry.create(config.databaseUrl, 5_000, logger));
+  // 注册表连业务库分离：registry 用只读连接读 lightfish_platform，
+  // databaseUrl 交给骨架建业务连接池（drizzle，handler 里 c.get('db')）
+  const registry = deps?.registry ?? (await AppRegistry.create(config.registryDatabaseUrl, 5_000, logger));
   registry.warmUp?.();
 
   const fetcher =

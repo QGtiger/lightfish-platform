@@ -14,6 +14,7 @@ const OLD_VERSION = '20260101000000';
 const config: GatewayConfig = {
   port: 3101,
   databaseUrl: process.env.DATABASE_URL ?? '',
+  registryDatabaseUrl: 'postgres://u:p@localhost:5432/db',
   storage: { kind: 'local', dir: FIXTURE_DIR },
   handlerTimeoutMs: 200,
   fetchTimeoutMs: 5_000,

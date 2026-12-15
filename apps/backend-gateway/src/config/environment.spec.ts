@@ -53,6 +53,22 @@ describe('环境变量校验', () => {
     expect(config.databaseUrl).toBe('postgres://u:p@localhost:5432/lightfish_data_dev');
   });
 
+  it('REGISTRY_DATABASE_URL 单独指定注册表连接（三库拓扑）', () => {
+    const config = validateEnvironment({
+      ...base,
+      LOCAL_DEV_DIR: './apps',
+      REGISTRY_DATABASE_URL: 'postgres://u:p@localhost:5432/lightfish_platform',
+      BACKEND_DATABASE_URL: 'postgres://u:p@localhost:5432/lightfish_data',
+    });
+    expect(config.registryDatabaseUrl).toBe('postgres://u:p@localhost:5432/lightfish_platform');
+    expect(config.databaseUrl).toBe('postgres://u:p@localhost:5432/lightfish_data');
+  });
+
+  it('REGISTRY_DATABASE_URL 未设置时回落到业务库（单库形态）', () => {
+    const config = validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps' });
+    expect(config.registryDatabaseUrl).toBe('postgres://u:p@localhost:5432/db');
+  });
+
   it('.env 里留空的值当作没配置', () => {
     const config = validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', PORT: '  ' });
     expect(config.port).toBe(3001);

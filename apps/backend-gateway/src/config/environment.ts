@@ -19,7 +19,10 @@ export type StorageConfig =
 
 export interface GatewayConfig {
   port: number;
+  /** 业务数据库（c.get('db') 注入给租户 handler 的连接池） */
   databaseUrl: string;
+  /** 注册表数据库（apps 表，latest 解析与停用拦截的只读连接） */
+  registryDatabaseUrl: string;
   storage: StorageConfig;
   /** handler 单次执行的超时（毫秒） */
   handlerTimeoutMs: number;
@@ -70,6 +73,8 @@ export function validateEnvironment(env: Record<string, unknown>): GatewayConfig
   // DATABASE_URL（容器注入，指向生产业务库）。变量名与 compose 的 backend
   // 服务约定保持一致。
   const databaseUrl = vars.BACKEND_DATABASE_URL ?? vars.DATABASE_URL;
+  // 注册表连接：REGISTRY_DATABASE_URL 未设置时回落到业务库（单库部署形态）
+  const registryDatabaseUrl = vars.REGISTRY_DATABASE_URL ?? databaseUrl;
   if (!databaseUrl) {
     problems.push('  - DATABASE_URL: 未配置');
   }
@@ -114,6 +119,7 @@ export function validateEnvironment(env: Record<string, unknown>): GatewayConfig
   const config: GatewayConfig = {
     port: parsePositiveInt(problems, 'PORT', vars.PORT, 3001),
     databaseUrl: databaseUrl ?? '',
+    registryDatabaseUrl: registryDatabaseUrl ?? '',
     storage,
     handlerTimeoutMs: parsePositiveInt(problems, 'HANDLER_TIMEOUT_MS', vars.HANDLER_TIMEOUT_MS, 10_000),
     fetchTimeoutMs: parsePositiveInt(problems, 'FETCH_TIMEOUT_MS', vars.FETCH_TIMEOUT_MS, 10_000),

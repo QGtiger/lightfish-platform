@@ -38,6 +38,7 @@ async function makeGateway(
     {
       port: 0,
       databaseUrl: '',
+      registryDatabaseUrl: 'postgres://u:p@localhost:5432/db',
       storage: { kind: 'local', dir: FIXTURE_DIR },
       handlerTimeoutMs: 50,
       fetchTimeoutMs: 1000,
