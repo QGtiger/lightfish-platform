@@ -43,6 +43,16 @@ describe('环境变量校验', () => {
     expect(() => validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', PORT: '0' })).toThrow(/PORT/);
   });
 
+  it('BACKEND_DATABASE_URL 优先于 DATABASE_URL（本地开发指向开发业务库）', () => {
+    const config = validateEnvironment({
+      ...base,
+      LOCAL_DEV_DIR: './apps',
+      DATABASE_URL: 'postgres://u:p@localhost:5432/lightfish_platform',
+      BACKEND_DATABASE_URL: 'postgres://u:p@localhost:5432/lightfish_data_dev',
+    });
+    expect(config.databaseUrl).toBe('postgres://u:p@localhost:5432/lightfish_data_dev');
+  });
+
   it('.env 里留空的值当作没配置', () => {
     const config = validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', PORT: '  ' });
     expect(config.port).toBe(3001);

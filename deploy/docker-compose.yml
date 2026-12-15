@@ -54,7 +54,10 @@ services:
     environment:
       PORT: "3001"
       # 与前端网关共用同一个 PostgreSQL；表结构由前端网关的迁移负责
-      DATABASE_URL: postgres://${POSTGRES_USER:?请在 .env 里配置 POSTGRES_USER}:${POSTGRES_PASSWORD:?请在 .env 里配置 POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?请在 .env 里配置 POSTGRES_DB}
+      # 后端网关连「业务数据库」（与前端注册表库 lightfish_platform 分离）
+      DATABASE_URL: postgres://${POSTGRES_USER:?请在 .env 里配置 POSTGRES_USER}:${POSTGRES_PASSWORD:?请在 .env 里配置 POSTGRES_PASSWORD}@postgres:5432/${BACKEND_POSTGRES_DB:-lightfish_data}
+      # 本地开发（pnpm dev:backend）用 BACKEND_DATABASE_URL 指向开发业务库
+      BACKEND_DATABASE_URL: ${BACKEND_DATABASE_URL:-}
       # 产物存储（二选一，网关启动时校验；都配置时 OSS_BASE_URL 优先生效）：
       # - 默认：本地产物模式——LOCAL_DEV_DIR 兜底为容器内 /app/local-apps，卷挂载的是
       #   backend 的测试 fixtures（apps/backend-gateway/test/fixtures/apps），它同时是
@@ -100,6 +103,8 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      # 首次初始化时创建 lightfish_data / lightfish_data_dev 两个业务库
+      - "./initdb:/docker-entrypoint-initdb.d:ro" 
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s

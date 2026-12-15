@@ -66,7 +66,10 @@ export function validateEnvironment(env: Record<string, unknown>): GatewayConfig
   const vars = stripBlanks(env);
   const problems: string[] = [];
 
-  const databaseUrl = vars.DATABASE_URL;
+  // 数据库连接：BACKEND_DATABASE_URL（本地开发，指向开发业务库）优先于
+  // DATABASE_URL（容器注入，指向生产业务库）。变量名与 compose 的 backend
+  // 服务约定保持一致。
+  const databaseUrl = vars.BACKEND_DATABASE_URL ?? vars.DATABASE_URL;
   if (!databaseUrl) {
     problems.push('  - DATABASE_URL: 未配置');
   }
