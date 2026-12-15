@@ -48,6 +48,11 @@ describe('环境变量校验', () => {
     expect(config.port).toBe(3001);
   });
 
+  it('LOG_LEVEL 兼容前端网关的枚举：log / verbose 按别名处理', () => {
+    expect(validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', LOG_LEVEL: 'log' }).logLevel).toBe('info');
+    expect(validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', LOG_LEVEL: 'verbose' }).logLevel).toBe('debug');
+  });
+
   it('负缓存允许显式为 0（关闭）', () => {
     const config = validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', NEGATIVE_CACHE_TTL_MS: '0' });
     expect(config.negativeCacheTtlMs).toBe(0);

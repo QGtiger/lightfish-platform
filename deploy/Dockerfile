@@ -3,7 +3,7 @@
 #
 # 构建参数：
 #   APP          运行阶段打包的应用：frontend-gateway（默认）或 backend-gateway
-#   APP_PORT     该应用监听的容器端口：frontend-gateway 3000，backend-gateway 3001
+#                （端口固定 3000/3001，实际映射由 compose 的 ports 决定）
 #   BASE_IMAGE   基础镜像，默认从 Docker Hub 拉（网络不通时才需要改）
 #   NPM_REGISTRY 下载 pnpm 和依赖包用的 npm 源，默认是官方源（网络不通时才需要改）
 ARG BASE_IMAGE=node:24-alpine
@@ -54,7 +54,6 @@ RUN pnpm install --prod --frozen-lockfile --filter frontend-gateway... --filter 
 # 运行阶段按 APP 只带一个应用的生产依赖和构建产物，用镜像自带的非 root 用户运行
 FROM ${BASE_IMAGE} AS runtime
 ARG APP=frontend-gateway
-ARG APP_PORT=3000
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
@@ -69,6 +68,5 @@ COPY --chown=node:node packages/registry/package.json ./packages/registry/
 COPY --chown=node:node packages/server-shared/package.json ./packages/server-shared/
 USER node
 WORKDIR /app/apps/${APP}
-EXPOSE ${APP_PORT}
 # 两个应用的入口都是 dist/main.js
 CMD ["node", "dist/main.js"]

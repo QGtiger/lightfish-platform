@@ -10,7 +10,6 @@ services:
         BASE_IMAGE: ${BASE_IMAGE:-node:24-alpine}
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
         APP: frontend-gateway
-        APP_PORT: "3000"
     container_name: frontend-gateway
     restart: unless-stopped
     ports:
@@ -47,7 +46,6 @@ services:
         BASE_IMAGE: ${BASE_IMAGE:-node:24-alpine}
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
         APP: backend-gateway
-        APP_PORT: "3001"
     container_name: backend-gateway
     restart: unless-stopped
     ports:

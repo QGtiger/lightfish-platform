@@ -6,6 +6,12 @@
 export const LOG_LEVELS = ['error', 'warn', 'info', 'debug'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
+/**
+ * 兼容前端网关（Nest）的枚举：LOG_LEVEL 是一个变量喂两个网关，
+ * 用户按前端习惯写 log / verbose 不应让后端崩溃——映射到最近的等价级别。
+ */
+const LOG_LEVEL_ALIASES: Record<string, LogLevel> = { log: 'info', verbose: 'debug' };
+
 /** 产物存储的两种实现，容器部署用 OSS，本地开发用目录 */
 export type StorageConfig =
   | { kind: 'oss'; baseUrl: string }
@@ -85,9 +91,21 @@ export function validateEnvironment(env: Record<string, unknown>): GatewayConfig
     storage = { kind: 'local', dir: './local-apps' };
   }
 
-  const logLevel = (vars.LOG_LEVEL ?? 'info') as LogLevel;
-  if (!LOG_LEVELS.includes(logLevel)) {
-    problems.push(`  - LOG_LEVEL: 应为 ${LOG_LEVELS.join(' / ')} 之一，当前是 "${vars.LOG_LEVEL}"`);
+  // 日志级别：本网关枚举为 error / warn / info / debug，
+  // 兼容前端网关（Nest）风格的 log / verbose（分别映射为 info / debug）。
+  const rawLogLevel = vars.LOG_LEVEL;
+  let logLevel: LogLevel | undefined;
+  if (rawLogLevel !== undefined) {
+    if ((LOG_LEVELS as readonly string[]).includes(rawLogLevel)) {
+      logLevel = rawLogLevel as LogLevel;
+    } else if (LOG_LEVEL_ALIASES[rawLogLevel] !== undefined) {
+      logLevel = LOG_LEVEL_ALIASES[rawLogLevel];
+    } else {
+      problems.push(`  - LOG_LEVEL: 应为 ${LOG_LEVELS.join(' / ')} 之一，当前是 "${rawLogLevel}"`);
+    }
+  }
+  if (logLevel === undefined) {
+    logLevel = 'info';
   }
 
   const config: GatewayConfig = {
@@ -111,7 +129,7 @@ export function validateEnvironment(env: Record<string, unknown>): GatewayConfig
       }
       return value;
     })(),
-    logLevel: LOG_LEVELS.includes(logLevel) ? logLevel : 'info',
+    logLevel,
   };
 
   if (problems.length > 0) {
