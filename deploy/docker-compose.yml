@@ -102,7 +102,9 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:?请在 .env 里配置 POSTGRES_DB}
     ports:
       # 只绑定到宿主机的 127.0.0.1，不要把数据库暴露到公网
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+      # POSTGRES_BIND 默认 127.0.0.1（本机/隧道用）；ECS 直连外部客户端时在 .env 设 0.0.0.0
+      # （必须配合强密码，见 POSTGRES_PASSWORD 说明）
+      - "${POSTGRES_BIND:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       # 首次初始化时创建 lightfish_data / lightfish_data_dev 两个业务库
