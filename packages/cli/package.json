@@ -1,0 +1,40 @@
+{
+  "name": "@lightfish/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "create-lightfish": "./dist/create-lightfish.js",
+    "lightfish": "./dist/lightfish.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/create-lightfish.ts src/lightfish.ts --format esm --dts --splitting false && node scripts/copy-templates.mjs",
+    "dev": "tsx src/create-lightfish.ts",
+    "sync:template": "node scripts/sync-template.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "ali-oss": "^6.23.0",
+    "cac": "^7.0.0",
+    "dotenv": "^16.6.1",
+    "execa": "^9.6.1",
+    "fs-extra": "^11.3.5",
+    "prompts": "^2.4.2"
+  },
+  "devDependencies": {
+    "@types/ali-oss": "^6.23.3",
+    "@types/fs-extra": "^11.0.4",
+    "@types/node": "^25.9.1",
+    "@types/prompts": "^2.4.9",
+    "tsup": "^8.5.1",
+    "tsx": "^4.22.3",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.7"
+  }
+}
