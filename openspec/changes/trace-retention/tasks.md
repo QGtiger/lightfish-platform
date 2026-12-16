@@ -41,7 +41,7 @@
 
 ## 8. npm 发布（用户操作，OTP）
 
-- [ ] 8.1 用户在自己终端执行 `pnpm publish --filter @lightfish/server-shared --otp=<code>`（0.1.1）。验证：`npm view @lightfish/server-shared version` 返回 0.1.1；网关镜像重建后骨架日志走注入 logger
+- [x] 8.1 用户在自己终端执行 `pnpm publish --filter @lightfish/server-shared --otp=<code>`（0.1.1）。验证：`npm view @lightfish/server-shared version` 返回 0.1.1；网关镜像重建后骨架日志走注入 logger
 
 ## 9. ECS 上线
 
