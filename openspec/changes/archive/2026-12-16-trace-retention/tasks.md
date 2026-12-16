@@ -45,8 +45,8 @@
 
 ## 9. ECS 上线
 
-- [ ] 9.1 `git push ecs main` → ECS `git pull`；宿主机 `mkdir -p logs/backend-gateway && chown 1000:1000 logs/backend-gateway`。验证：目录属主 uid 1000
-- [ ] 9.2 `dc.sh` 重建 backend-gateway。验证：容器 healthy；`docker exec backend-gateway node -e "console.log(new Date().toString())"` 显示 GMT+0800（busybox 的 date 不认 TZ env）；`ls /app/logs` 有当天文件；真实请求后文件有 trace 行且含 `X-Trace-Id` 响应头；`docker inspect backend-gateway` 的 `LogConfig` 显示 max-size 10m
+- [x] 9.1 `git push ecs main` → ECS `git pull`；宿主机 `mkdir -p logs/backend-gateway && chown 1000:1000 logs/backend-gateway`。验证：目录属主 uid 1000
+- [x] 9.2 `dc.sh` 重建 backend-gateway。验证：容器 healthy；`docker exec backend-gateway node -e "console.log(new Date().toString())"` 显示 GMT+0800（busybox 的 date 不认 TZ env）；`ls /app/logs` 有当天文件；真实请求后文件有 trace 行且含 `X-Trace-Id` 响应头；`docker inspect backend-gateway` 的 `LogConfig` 显示 max-size 10m。附注：服务器上 dc.sh 已被用户删除（避免 clone 内未跟踪文件），改用内联命令 `docker compose -f <绝对路径>/deploy/docker-compose.yml --env-file <绝对路径>/.env up -d --build backend-gateway`；镜像加速源 docker.1ms.run 再度 429 限流且 node:22-alpine 已被清理，ECS `.env` 的 BASE_IMAGE 已改为 `docker.m.daocloud.io/library/node:22-alpine`（备用源拉取成功）
 - [ ] 9.3 上线后观察 24 小时：磁盘占用、跨天轮转出第二天文件、过期清理不误删。验证：次日检查文件数与磁盘
 
 ## Workflow follow-up
