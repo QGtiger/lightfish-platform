@@ -4,11 +4,12 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
     "build": "tsc -b && vite build && lightfish-server build && lightfish-server db push",
+    "dev": "vite",
     "lint": "eslint .",
     "preview": "vite preview",
-    "publish": "lightfish publish"
+    "release": "lightfish publish",
+    "release:dry": "lightfish publish --dry-run"
   },
   "dependencies": {
     "@lightfish/react-model": "^0.0.1",
