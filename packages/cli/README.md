@@ -45,5 +45,4 @@ lightfish publish --no-notify --no-build  # 只上传已有 dist
 pnpm build   # tsup 构建双入口 + 拷贝模板到 dist/templates
 pnpm test    # vitest
 pnpm dev -- my-app --yes --skip-install
-pnpm sync:template   # 从 template-vite-server 源仓库重新导出模板（需显式指定源路径）
 ```

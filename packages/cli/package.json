@@ -14,7 +14,6 @@
   "scripts": {
     "build": "tsup src/create-lightfish.ts src/lightfish.ts --format esm --dts --splitting false && node scripts/copy-templates.mjs",
     "dev": "tsx src/create-lightfish.ts",
-    "sync:template": "node scripts/sync-template.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "test": "vitest run"

@@ -10,6 +10,16 @@ function normalizeBase(raw: string | undefined): string {
   return raw.endsWith("/") ? raw : `${raw}/`;
 }
 
+/**
+ * 构建产物资源前缀（发布时由发布客户端自动注入，本地开发无需配置）：
+ * - GOLIVE_ASSET_BASE：golive / lightfish publish 注入的完整 OSS 地址（版本号已填充）
+ * - VITE_BASE_URL：兼容旧通道
+ * - 都没有 → 根路径（本地 dev）
+ */
+function resolveAssetBase(): string {
+  return normalizeBase(process.env.GOLIVE_ASSET_BASE ?? process.env.VITE_BASE_URL);
+}
+
 function defineAppConfig() {
   return {};
 }
@@ -34,7 +44,7 @@ function injectRouterAppConfigDev(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: normalizeBase(process.env.VITE_BASE_URL),
+  base: resolveAssetBase(),
   plugins: [
     injectRouterAppConfigDev(),
     react(),

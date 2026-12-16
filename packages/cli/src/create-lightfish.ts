@@ -9,7 +9,6 @@ const cli = cac("create-lightfish");
 interface CliOptions {
   pm?: string;
   template?: string;
-  remote?: boolean;
   skipInstall?: boolean;
   git?: boolean;
   yes?: boolean;
@@ -19,7 +18,6 @@ cli
   .command("[projectName]", "创建 Lightfish React Vite 项目")
   .option("--pm <pm>", "包管理器：npm、yarn、pnpm、bun", { default: "pnpm" })
   .option("--template <id>", "内置模板 id，例如 react-vite")
-  .option("--remote", "强制走 git 拉取内置模板（忽略本地副本）")
   .option("--skip-install", "跳过依赖安装")
   .option("--git", "创建后初始化 git")
   .option("-y, --yes", "使用默认选项并跳过确认")
@@ -35,7 +33,6 @@ cli
         projectName,
         packageManager: packageManager as PackageManager,
         template: options.template,
-        remote: options.remote,
         skipInstall: options.skipInstall,
         git: options.git,
         yes: options.yes,

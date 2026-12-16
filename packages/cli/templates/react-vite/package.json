@@ -4,10 +4,14 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:server": "lightfish-server build",
+    "db:push": "lightfish-server db push",
+    "dev": "vite",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "publish": "lightfish publish",
+    "publish:dry": "lightfish publish --dry-run"
   },
   "dependencies": {
     "@lightfish/react-model": "^0.0.1",
@@ -17,7 +21,8 @@
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-router-dom": "6.21.1",
-    "tailwindcss": "^4.3.0"
+    "tailwindcss": "^4.3.0",
+    "@lightfish/server": "latest"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -36,6 +41,7 @@
     "pg": "^8.22.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
-    "vite": "^8.0.12"
+    "vite": "^8.0.12",
+    "@lightfish/cli": "^0.1.0"
   }
 }

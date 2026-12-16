@@ -10,7 +10,6 @@ import { resolveTemplate } from "./resolve-template";
 
 const mockedResolveDir = vi.mocked(resolveBuiltinTemplateDir);
 const LOCAL_DIR = "/fake/templates/react-vite";
-const REPO = "QGtiger/template-vite-server#main";
 
 beforeEach(() => {
   mockedResolveDir.mockReset();
@@ -21,18 +20,6 @@ describe("resolveTemplate", () => {
     mockedResolveDir.mockReturnValue(LOCAL_DIR);
     const result = await resolveTemplate({});
     expect(result).toEqual({ type: "local", dir: LOCAL_DIR, id: "react-vite" });
-  });
-
-  it("--remote 强制走 git，即使本地副本存在", async () => {
-    mockedResolveDir.mockReturnValue(LOCAL_DIR);
-    const result = await resolveTemplate({ remote: true });
-    expect(result).toEqual({ type: "git", repo: REPO, id: "react-vite" });
-  });
-
-  it("本地副本缺失时回退 git", async () => {
-    mockedResolveDir.mockReturnValue(undefined);
-    const result = await resolveTemplate({});
-    expect(result).toEqual({ type: "git", repo: REPO, id: "react-vite" });
   });
 
   it("--template 指定内置 id 走本地副本", async () => {
@@ -46,9 +33,8 @@ describe("resolveTemplate", () => {
     await expect(resolveTemplate({ template: "nope" })).rejects.toThrow(/未知模板：nope/);
   });
 
-  it("--remote 与本地缺失同时成立时走 git", async () => {
+  it("内置副本缺失时报错并指引重装（不再回退远程仓库）", async () => {
     mockedResolveDir.mockReturnValue(undefined);
-    const result = await resolveTemplate({ remote: true });
-    expect(result.type).toBe("git");
+    await expect(resolveTemplate({})).rejects.toThrow(/内置模板副本缺失.*重新安装/);
   });
 });

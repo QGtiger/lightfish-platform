@@ -11,15 +11,11 @@ import { resolveBuiltinTemplateDir } from "./builtin-template-dir";
 export interface ResolveTemplateOptions {
   /** 内置模板 id（如 react-vite）。 */
   template?: string;
-  /** 强制走 git 拉取内置模板，忽略本地副本。 */
-  remote?: boolean;
   yes?: boolean;
 }
 
-/** 解析后的模板来源：本地副本或 git 仓库。 */
-export type ResolvedTemplate =
-  | { type: "local"; dir: string; id: string }
-  | { type: "git"; repo: string; id: string };
+/** 解析后的模板来源：内置本地副本（唯一来源）。 */
+export type ResolvedTemplate = { type: "local"; dir: string; id: string };
 
 // 内置模板多于一项且未传 --template 时，交互选择模板 id。
 async function promptTemplateId(): Promise<string> {
@@ -84,28 +80,18 @@ async function selectEntry(options: ResolveTemplateOptions): Promise<TemplateEnt
 }
 
 /**
- * 解析最终模板来源。
- * 策略：
- *   1. 选定内置 entry（--template / 单项默认 / --yes / 交互）。
- *   2. --remote 或本地副本缺失 → 走 git（entry.repo）。
- *   3. 否则走本地副本（entry.localDir 解析出的目录）。
+ * 解析模板来源。内置本地副本是唯一来源；副本缺失属于发布 packaging 事故，
+ * 直接报错提示重装，而不是静默降级到某个可能过时的远程副本。
  */
 export async function resolveTemplate(
   options: ResolveTemplateOptions,
 ): Promise<ResolvedTemplate> {
   const entry = await selectEntry(options);
-
-  if (!options.remote && entry.localDir) {
-    const dir = resolveBuiltinTemplateDir(entry.localDir);
-    if (dir) {
-      return { type: "local", dir, id: entry.id };
-    }
-    console.warn(`[template] 内置模板副本缺失（${entry.localDir}），回退到 git 拉取。`);
+  const dir = resolveBuiltinTemplateDir(entry.localDir);
+  if (!dir) {
+    throw new Error(
+      `内置模板副本缺失（${entry.localDir}）。模板以 @lightfish/cli 包内副本为唯一来源，请重新安装 @lightfish/cli。`,
+    );
   }
-
-  if (!entry.repo) {
-    throw new Error(`模板 ${entry.id} 未配置 git 源，且本地副本不可用`);
-  }
-
-  return { type: "git", repo: entry.repo, id: entry.id };
+  return { type: "local", dir, id: entry.id };
 }

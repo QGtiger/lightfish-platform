@@ -51,6 +51,35 @@
 
 `packages/*` 三包 package.json 保持独立名字与版本（cli 0.0.8 → 发版时 0.1.0；运行时两包 0.1.0 暂不动）；`tsup` 构建、vitest 测试、`prepublishOnly: build` 照搬；平台仓 `pnpm-workspace.yaml` 已按 `packages/*` 通配，预计零改动；根脚本视需要补 `--filter` 聚合（test/typecheck 已是 `-r` 递归则不改）。`.pnpm-store`、`node_modules`、`.DS_Store` 等本地产物不搬。
 
+### 7. 模板 v2 聚合：发布链路收进项目（用户确认，2026-12-16）
+
+模板与 app-checkin 生产配置对齐 + 发布工具入项目：
+
+- `devDependencies` 增加 `@lightfish/cli: ^0.1.0`（发布命令随项目，团队/CI 无需全局安装；^0.1.0 对 0.1.x 修复自流，契约破坏走 0.2.0 且模板同步更新）
+- `scripts` 增加 `publish` / `publish:dry` / `db:push` / `build:server`
+- 新增 `.env.example`：本地开发（DATABASE_URL 开发库）与发布（OSS 四件套 + ADMIN_TOKEN + DEPLOY_API_URL + 线上库）两段式全契约
+- `vite.config` base 解析对齐 app-checkin：`GOLIVE_ASSET_BASE ?? VITE_BASE_URL`——发布 base 本就由 publish 自动注入，此改动只是优先级健壮性；本地 dev 零配置（`injectRouterAppConfigDev` + `apiServerPlugin` 已在位）
+
+用户体验收敛为三步：create → `cp .env.example .env` 填值 → `pnpm dev` / `pnpm publish`。
+
+### 8. 版本策略：server=latest、cli=^0.1.0（用户确认，2026-12-16）
+
+根因：`^0.0.28` 在 0.0.x 线上是实质锁死（caret 对 0.0.x 不放行任何更新），一次工具链发版拖着「改模板+刷锁+发 CLI+存量手改」四次动作。
+
+- 模板内 `@lightfish/server: latest`——工具链运行时迭代频繁且独立发版，latest 让模板永不被拖着走；首装版本由解析结果决定（模板**不带锁文件**：latest 策略下锁文件必然过期，首装即最新解析）
+- 模板内 `@lightfish/cli: ^0.1.0`——cli 与模板同包同节奏发布，0.1.x 修复自动流到新项目；契约破坏 = 0.2.0 且模板同 commit 更新
+- `react-model` / `router`（^0.0.1）暂不动：几乎不变更；将来 server 正式化 1.0 时一起治理（server-shared 同治）
+- 存量项目升级不受本次影响（它们各自的 range 是自己的事，SKILL.md 指引 `pnpm up`）
+
+### 9. 模板单源确立：删 sync:template / repo 字段 / --remote（用户确认，2026-12-16）
+
+原设计是「源仓库 template-vite-server → sync:template 同步 → 内置副本」三方结构，但源仓库已从本机消失，内置副本成为事实唯一来源。确立：**内置副本 = 唯一模板来源**，直接编辑 `templates/<id>` 并随 cli 版本发布。
+
+- 删 `scripts/sync-template.mjs` 与 `sync:template` 脚本
+- `TemplateEntry` 删 `repo` 字段；`resolveTemplate` 删 remote/git 分支，副本缺失直接报错指引重装（不静默降级到可能过时的远程副本）
+- 两个入口删 `--remote` 选项
+- GitHub 上旧仓 `QGtiger/template-vite-server` 内容已过时（0.0.25 时代），留作历史不删，不再被引用
+
 ## Risks / Trade-offs
 
 - [双仓并存期误从旧仓发包] → 旧仓 README 第一行挂迁移说明；平台仓发 0.1.0 后旧仓 tagged 归档

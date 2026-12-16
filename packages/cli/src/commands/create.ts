@@ -3,7 +3,6 @@ import { execa } from "execa";
 import fs from "fs-extra";
 import prompts from "prompts";
 import { copyLocalTemplate } from "../utils/copy-template";
-import { downloadTemplate } from "../utils/download-template";
 import {
   installCommand,
   isPackageManager,
@@ -24,8 +23,6 @@ export interface CreateCommandOptions {
   packageManager?: PackageManager;
   /** 内置 registry 中的模板 id，如 react-vite */
   template?: string;
-  /** 强制走 git 拉取内置模板，忽略本地副本。 */
-  remote?: boolean;
   install?: boolean;
   skipInstall?: boolean;
   git?: boolean;
@@ -104,7 +101,6 @@ async function resolveCreateOptions(options: CreateCommandOptions): Promise<Reso
 
   const template = await resolveTemplate({
     template: options.template,
-    remote: options.remote,
     yes: options.yes,
   });
 
@@ -147,22 +143,16 @@ async function maybeInitGit(options: ResolvedCreateOptions) {
   });
 }
 
-// 按解析出的模板来源写入目标目录：本地副本优先（秒级），否则 git clone。
+// 按解析出的模板来源写入目标目录：内置副本是唯一模板来源（源码模式直读 templates/，发布物读 dist/templates/）。
 async function writeTemplate(template: ResolvedTemplate, targetDir: string) {
-  if (template.type === "local") {
-    console.log(`[create] 使用内置模板：${template.id}`);
-    await copyLocalTemplate(template.dir, targetDir);
-    console.log("[create] 内置模板拷贝完成");
-    return;
-  }
-
-  console.log(`[create] 使用 git 模板：${template.id}`);
-  await downloadTemplate(template.repo, targetDir);
+  console.log(`[create] 使用内置模板：${template.id}`);
+  await copyLocalTemplate(template.dir, targetDir);
+  console.log("[create] 内置模板拷贝完成");
 }
 
 /**
  * create 命令主流程：解析选项 → 写入模板 → 改包名 → 可选 install / git init。
- * 模板默认走内置本地副本；--remote 或副本缺失时回退 git clone。
+ * 模板只来自内置本地副本。
  */
 export async function createProject(options: CreateCommandOptions = {}) {
   const resolvedOptions = await resolveCreateOptions(options);
