@@ -25,8 +25,8 @@ describe("getRequiredEnvNames", () => {
     expect(names).toContain("ADMIN_TOKEN");
   });
 
-  it("检测到 server 时追加 DATABASE_URL", () => {
-    expect(getRequiredEnvNames({ notify: false, serverDetected: true })).toContain("DATABASE_URL");
+  it("检测到 server 时追加发布迁移目标 DEPLOY_DATABASE_URL", () => {
+    expect(getRequiredEnvNames({ notify: false, serverDetected: true })).toContain("DEPLOY_DATABASE_URL");
   });
 });
 
@@ -38,7 +38,7 @@ describe("resolvePublishEnv", () => {
     OSS_ACCESS_KEYSECRET: "ksec",
     ADMIN_TOKEN: "tok",
     DEPLOY_API_URL: "https://deploy.example",
-    DATABASE_URL: "postgres://db",
+    DEPLOY_DATABASE_URL: "postgres://prod-db",
     BASE_ROOT: "https://cdn.example.com",
   };
 
@@ -47,7 +47,7 @@ describe("resolvePublishEnv", () => {
     expect(env.ossRegion).toBe("oss-cn-beijing");
     expect(env.adminToken).toBe("tok");
     expect(env.deployApiUrl).toBe("https://deploy.example");
-    expect(env.databaseUrl).toBe("postgres://db");
+    expect(env.deployDatabaseUrl).toBe("postgres://prod-db");
     expect(env.baseRoot).toBe("https://cdn.example.com");
   });
 
@@ -111,14 +111,14 @@ describe("resolvePublishEnv", () => {
     expect(env.deployApiUrl).toBeUndefined();
   });
 
-  it("非 server 时不要求 DATABASE_URL", () => {
+  it("非 server 时不要求发布迁移目标", () => {
     const env = resolvePublishEnv({ notify: false, serverDetected: false }, {
       OSS_REGION: "r",
       OSS_BUCKET: "b",
       OSS_ACCESS_KEYID: "k",
       OSS_ACCESS_KEYSECRECT: "s",
     });
-    expect(env.databaseUrl).toBeUndefined();
+    expect(env.deployDatabaseUrl).toBeUndefined();
   });
 
   it("BASE_ROOT 缺失时用默认值", () => {

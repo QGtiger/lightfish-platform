@@ -12,8 +12,8 @@ export interface PublishEnv {
   adminToken: string;
   /** 仅在通知开启时必需 */
   deployApiUrl?: string;
-  /** server 项目必需,否则可选 */
-  databaseUrl?: string;
+  /** 发布迁移的目标库(线上库),server 项目必需;本地开发的 DATABASE_URL 与它无关 */
+  deployDatabaseUrl?: string;
   /** 有默认值,可被 env 覆盖 */
   baseRoot: string;
 }
@@ -63,7 +63,8 @@ function readEnvFile(file: string): Record<string, string> {
 export function getRequiredEnvNames({ notify, serverDetected }: ResolveEnvOptions): string[] {
   const required = ["OSS_REGION", "OSS_BUCKET", "OSS_ACCESS_KEYID", "OSS_ACCESS_KEYSECRET"];
   if (notify) required.push("DEPLOY_API_URL", "ADMIN_TOKEN");
-  if (serverDetected) required.push("DATABASE_URL");
+  // 发布迁移的目标库(线上库)。本地开发的 DATABASE_URL 与发布无关,不在此列
+  if (serverDetected) required.push("DEPLOY_DATABASE_URL");
   return required;
 }
 
@@ -93,7 +94,7 @@ export function resolvePublishEnv(
     ossAccessKeySecret: (env.OSS_ACCESS_KEYSECRET ?? env.OSS_ACCESS_KEYSECRECT)!,
     adminToken: env.ADMIN_TOKEN!,
     deployApiUrl: options.notify ? env.DEPLOY_API_URL : undefined,
-    databaseUrl: env.DATABASE_URL,
+    deployDatabaseUrl: env.DEPLOY_DATABASE_URL,
     baseRoot: env.BASE_ROOT || DEFAULT_BASE_ROOT,
   };
 }

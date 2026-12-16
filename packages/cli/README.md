@@ -32,7 +32,8 @@ lightfish publish --no-notify --no-build  # 只上传已有 dist
 | `OSS_ACCESS_KEYSECRET` | 总是 | Secret 的正确拼法；旧拼法 `OSS_ACCESS_KEYSECRECT` 继续兼容（二选一） |
 | `ADMIN_TOKEN` | 登记发布时 | 平台管理令牌，与 golive / 网页管理后台同一个（服务端 `.env` 的 `ADMIN_TOKEN`） |
 | `DEPLOY_API_URL` | 登记发布时 | **前端网关**的管理接口完整地址，如 `http://<主机>:3000/routers/app/deploy`——`api.*` 域名是后端数据网关，上没有 `/routers/*` |
-| `DATABASE_URL` | 项目含 server 时 | 数据库连接串：本地跑 `db push` 指开发库；发布时由发布客户端注入线上库 |
+| `DEPLOY_DATABASE_URL` | 项目含 server 时 | **发布迁移的目标库（线上库）**。本地开发的 `DATABASE_URL`（开发库）与发布无关 |
+| `DATABASE_URL` | 仅本地开发 | 开发库连接串：`lightfish-server dev` / 手动 `db push` 用，不参与发布 |
 
 ### 登记语义
 

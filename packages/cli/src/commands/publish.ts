@@ -190,23 +190,10 @@ export async function runPublish(options: PublishOptions = {}): Promise<void> {
 
     if (options.dryRun) {
       printBuildPlanDryRun(detection);
-    } else {
-      console.log("[publish] 开始构建...");
-      const buildEnv: Record<string, string | undefined> = {
-        VITE_BASE_URL: resolved.viteBaseUrl,
-        BASE_ROOT: resolved.baseRoot,
-        APP_NAME: resolved.appName,
-        BUILD_VERSION: resolved.version,
-      };
-      if (process.env.DATABASE_URL) buildEnv.DATABASE_URL = process.env.DATABASE_URL;
-      await runBuildSteps({
-        cwd: resolved.cwd,
-        env: buildEnv,
-      });
-      console.log("[publish] 构建完成");
     }
   }
 
+  // 严格解析提前到构建之前:缺环境变量在跑构建前就失败,不白跑
   const pubEnv = options.dryRun
     ? softResolveEnv(resolved.notify, serverDetected)
     : resolvePublishEnv({ notify: resolved.notify, serverDetected });
@@ -217,6 +204,23 @@ export async function runPublish(options: PublishOptions = {}): Promise<void> {
     printNotifyPlanDryRun(resolved, pubEnv);
     console.log("[publish] (dry-run) 完成,未执行任何副作用");
     return;
+  }
+
+  if (!resolved.skipBuild) {
+    console.log("[publish] 开始构建...");
+    const buildEnv: Record<string, string | undefined> = {
+      VITE_BASE_URL: resolved.viteBaseUrl,
+      BASE_ROOT: resolved.baseRoot,
+      APP_NAME: resolved.appName,
+      BUILD_VERSION: resolved.version,
+      // 迁移目标 = 线上库(本地开发的 DATABASE_URL 是开发库,与发布无关)
+      DATABASE_URL: pubEnv.deployDatabaseUrl,
+    };
+    await runBuildSteps({
+      cwd: resolved.cwd,
+      env: buildEnv,
+    });
+    console.log("[publish] 构建完成");
   }
 
   if (!fs.existsSync(resolved.distDir)) {
@@ -258,7 +262,7 @@ function softResolveEnv(notify: boolean, serverDetected: boolean): PublishEnv {
     ossAccessKeySecret: process.env.OSS_ACCESS_KEYSECRET ?? process.env.OSS_ACCESS_KEYSECRECT ?? "",
     adminToken: process.env.ADMIN_TOKEN ?? "",
     deployApiUrl: notify ? process.env.DEPLOY_API_URL : undefined,
-    databaseUrl: process.env.DATABASE_URL,
+    deployDatabaseUrl: process.env.DEPLOY_DATABASE_URL,
     baseRoot: process.env.BASE_ROOT || DEFAULT_BASE_ROOT,
   };
 }
