@@ -32,11 +32,21 @@ function parsePositiveIntEnv(name: string, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
+/** 骨架内部日志的最小出口：宿主（网关 / CLI / Vite 插件）注入统一出口 */
+export type SkeletonLogger = {
+  info(message: string): void;
+  warn(message: string): void;
+  error(message: string): void;
+};
+
 export type BuildAppConfig = {
   databaseUrl: string;
 
   /** CORS 允许的来源，默认 '*'（保持既有行为） */
   cors?: { origin?: string };
+
+  /** 骨架内部日志出口；未注入时回落 console（保持既有行为） */
+  logger?: SkeletonLogger;
 
   /** 数据库连接池异步错误回调（空闲 client 崩溃等），未提供时仅记录日志 */
   onDatabaseError?: (error: Error) => void;
@@ -75,12 +85,20 @@ export async function buildHonoApp(config: BuildAppConfig): Promise<BuiltApp> {
   const {
     databaseUrl: connectionString,
     cors: corsOptions,
+    logger,
     dynamicRouteExecutor,
     onDatabaseError,
     onRequest,
     onResponse,
   } = config;
   const app = new Hono<AppEnv>();
+
+  // 骨架内部日志出口：注入时走宿主出口，未注入回落 console（既有行为）
+  const log: SkeletonLogger = logger ?? {
+    info: (message) => console.log(message),
+    warn: (message) => console.warn(message),
+    error: (message) => console.error(message),
+  };
 
   // 请求观测上下文：在所有路由、错误处理和 notFound 之前执行
   app.use("*", async (c, next) => {
@@ -108,7 +126,7 @@ export async function buildHonoApp(config: BuildAppConfig): Promise<BuiltApp> {
 
     // 空闲 client 上的异步错误不会进入请求链路，若不监听会升级为 uncaughtException 杀死进程
     dbPool.on("error", (error) => {
-      console.error("Database pool error:", error);
+      log.error(`Database pool error: ${error instanceof Error ? error.message : String(error)}`);
       onDatabaseError?.(error);
     });
 
@@ -117,11 +135,10 @@ export async function buildHonoApp(config: BuildAppConfig): Promise<BuiltApp> {
     // 启动探测失败不阻塞服务启动：纯路由业务不依赖数据库，健康度由连接池重连机制兜底
     try {
       await db.execute(sql`SELECT 1`);
-      console.log("Database connection established");
+      log.info("Database connection established");
     } catch (error) {
-      console.warn(
-        "Database probe failed at startup:",
-        error instanceof Error ? error.message : String(error)
+      log.warn(
+        `Database probe failed at startup: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   }
@@ -135,7 +152,8 @@ export async function buildHonoApp(config: BuildAppConfig): Promise<BuiltApp> {
   });
 
   app.onError((err, c) => {
-    console.error("[API ERROR]", err);
+    // 只输出 message：错误细节（堆栈）由执行层的请求 trace 保管，这里不重复
+    log.error(`[API ERROR] ${err instanceof Error ? err.message : String(err)}`);
     const code = isServerError(err) ? err.code : 500;
     return c.json(
       {
@@ -189,7 +207,7 @@ export async function buildHonoApp(config: BuildAppConfig): Promise<BuiltApp> {
   const close = async () => {
     if (dbPool) {
       await dbPool.end();
-      console.log("Database connection closed");
+      log.info("Database connection closed");
     }
   };
 

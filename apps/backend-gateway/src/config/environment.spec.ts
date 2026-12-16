@@ -83,4 +83,27 @@ describe('环境变量校验', () => {
     const config = validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', NEGATIVE_CACHE_TTL_MS: '0' });
     expect(config.negativeCacheTtlMs).toBe(0);
   });
+
+  it('TRACE_DIR 未配置时不落盘、保留天数走默认 30', () => {
+    const config = validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps' });
+    expect(config.traceDir).toBeUndefined();
+    expect(config.traceRetentionDays).toBe(30);
+  });
+
+  it('TRACE_DIR 配置即启用，TRACE_RETENTION_DAYS 可覆盖', () => {
+    const config = validateEnvironment({
+      ...base,
+      LOCAL_DEV_DIR: './apps',
+      TRACE_DIR: '/app/logs',
+      TRACE_RETENTION_DAYS: '90',
+    });
+    expect(config.traceDir).toBe('/app/logs');
+    expect(config.traceRetentionDays).toBe(90);
+  });
+
+  it('TRACE_RETENTION_DAYS 非法时报错指出这一项', () => {
+    expect(() =>
+      validateEnvironment({ ...base, LOCAL_DEV_DIR: './apps', TRACE_DIR: '/app/logs', TRACE_RETENTION_DAYS: '0' }),
+    ).toThrow(/TRACE_RETENTION_DAYS/);
+  });
 });

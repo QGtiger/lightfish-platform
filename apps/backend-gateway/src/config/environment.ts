@@ -35,6 +35,10 @@ export interface GatewayConfig {
   /** manifest 缺失的负缓存时长（毫秒），0 表示不缓存 */
   negativeCacheTtlMs: number;
   logLevel: LogLevel;
+  /** 日志落盘目录；未配置则仅 stdout（落盘关闭） */
+  traceDir?: string;
+  /** 落盘文件保留天数 */
+  traceRetentionDays?: number;
 }
 
 /** .env 里留空的值（如 `PORT=`）当作没配置，走默认值 */
@@ -139,6 +143,9 @@ export function validateEnvironment(env: Record<string, unknown>): GatewayConfig
       return value;
     })(),
     logLevel,
+    // 日志落盘：配置 TRACE_DIR 即启用（未配置仅 stdout）；保留天数默认 30
+    traceDir: vars.TRACE_DIR,
+    traceRetentionDays: parsePositiveInt(problems, 'TRACE_RETENTION_DAYS', vars.TRACE_RETENTION_DAYS, 30),
   };
 
   if (problems.length > 0) {

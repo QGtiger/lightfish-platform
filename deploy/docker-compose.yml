@@ -51,6 +51,13 @@ services:
     ports:
       # 宿主机端口用 .env 里的 BACKEND_PORT，容器内固定 3001
       - "${BACKEND_PORT:-3001}:3001"
+    # docker 的 stdout 副本（json-file）封顶：防失控日志吃满磁盘。
+    # 落盘文件（TRACE_DIR）另有按天轮转 + 保留天数清理，两份互不影响
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       PORT: "3001"
       # 与前端网关共用同一个 PostgreSQL；表结构由前端网关的迁移负责
@@ -74,9 +81,18 @@ services:
       MODULE_CACHE_MAX: ${MODULE_CACHE_MAX:-1000}
       NEGATIVE_CACHE_TTL_MS: ${NEGATIVE_CACHE_TTL_MS:-5000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # 日志落盘：trace 与网关消息按天写 /app/logs（backend.<日期>.log），保留 30 天可调。
+      # 宿主机目录首次部署要给容器内 node 用户（uid 1000）写权限：
+      #   mkdir -p logs/backend-gateway && chown 1000:1000 logs/backend-gateway
+      TRACE_DIR: ${TRACE_DIR:-/app/logs}
+      TRACE_RETENTION_DAYS: ${TRACE_RETENTION_DAYS:-30}
+      # 按天切文件用本地时区（date-fns format 走进程时区）
+      TZ: ${TZ:-Asia/Shanghai}
     volumes:
       # 本地产物目录（LOCAL_DEV_DIR 模式）：映射 backend 的测试 fixtures
       - "../apps/backend-gateway/test/fixtures/apps:/app/local-apps"
+      # 日志落盘目录（部署不丢、可挂载长期保留）
+      - "../logs/backend-gateway:/app/logs"
     depends_on:
       postgres:
         condition: service_healthy

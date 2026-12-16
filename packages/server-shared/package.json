@@ -1,6 +1,6 @@
 {
   "name": "@lightfish/server-shared",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "lightfish 平台运行时契约：API 骨架、业务错误类与沙箱契约清单",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

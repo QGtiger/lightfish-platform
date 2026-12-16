@@ -8,7 +8,7 @@ const VERSION = '20261214000001';
 /** Node 的 Response.json() 返回 unknown，测试里统一断言成 any */
 const json = (res: Response) => res.json() as Promise<any>;
 
-/** 收集 info 的假 logger，断言 trace 内容用 */
+/** 收集 event（trace 行）与 error 的假 logger，断言 trace 内容用 */
 function makeLogger() {
   const infos: string[] = [];
   const errors: string[] = [];
@@ -17,6 +17,7 @@ function makeLogger() {
     warn: () => {},
     info: (m) => infos.push(m),
     debug: () => {},
+    event: (record) => infos.push(JSON.stringify(record)),
   };
   return { logger, infos, errors };
 }
@@ -163,7 +164,7 @@ describe('dispatch 执行流程（app.request 集成）', () => {
     expect(body).toEqual({ success: false, message: '用户不存在', code: 404 });
   });
 
-  it('内部错误脱敏：响应只有 traceId 引用，细节进 trace', async () => {
+  it('内部错误脱敏：响应只有 traceId 引用，堆栈只在 trace 出现一次', async () => {
     const res = await gateway.app.request(`/api/probe/${VERSION}/boom`);
     const body = await json(res);
     expect(body.success).toBe(false);
@@ -171,17 +172,79 @@ describe('dispatch 执行流程（app.request 集成）', () => {
     expect(body.message).toMatch(/^internal error \(trace /);
     // 内部细节不进响应
     expect(body.message).not.toContain('postgres://');
-    // 细节进 trace 与进程错误日志
+    // 细节只进 trace；进程错误日志不再重复输出堆栈
     const trace = lastTrace(infos);
     expect(trace.error).toContain('postgres://user:secret');
-    expect(errors.join('\n')).toContain('postgres://user:secret');
+    expect(errors).toHaveLength(0);
   });
 
-  it('原生 Response 透传，不包包络', async () => {
+  it('trace 记录调用来源（IP/UA）与 query', async () => {
+    await gateway.app.request(`/api/probe/${VERSION}/hello?foo=1&bar=2`, {
+      headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.1', 'user-agent': 'probe-agent/1.0' },
+    });
+    const trace = lastTrace(infos);
+    expect(trace.ip).toBe('1.2.3.4');
+    expect(trace.ua).toBe('probe-agent/1.0');
+    expect(trace.query).toBe('foo=1&bar=2');
+  });
+
+  it('X-Real-IP 回落与无来源请求', async () => {
+    await gateway.app.request(`/api/probe/${VERSION}/hello`, {
+      headers: { 'x-real-ip': '5.6.7.8' },
+    });
+    expect(lastTrace(infos).ip).toBe('5.6.7.8');
+
+    await gateway.app.request(`/api/probe/${VERSION}/hello`);
+    expect(lastTrace(infos).ip).toBeUndefined();
+  });
+
+  it('trace 含各阶段耗时', async () => {
+    await gateway.app.request(`/api/probe/${VERSION}/hello`);
+    const trace = lastTrace(infos);
+    for (const key of ['registryMs', 'manifestMs', 'moduleMs', 'execMs'] as const) {
+      expect(typeof trace.stages[key]).toBe('number');
+      expect(trace.stages[key]).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('失控业务日志：封顶、截断、logsTruncated 计数，trace 仍完整', async () => {
+    const res = await gateway.app.request(`/api/probe/${VERSION}/flood`);
+    expect((await json(res)).success).toBe(true);
+    const trace = lastTrace(infos);
+    // 1 条超长（截断）+ 199 条 flood + 1 条溢出标记 = 201 条
+    expect(trace.logs.length).toBe(201);
+    expect(trace.logs[0].message.startsWith('xxx')).toBe(true);
+    expect(trace.logs[0].message.endsWith('…(truncated)')).toBe(true);
+    expect(trace.logs[0].message.length).toBeLessThanOrEqual(2000 + '…(truncated)'.length);
+    expect(trace.logs[1].message).toBe('flood-log-0');
+    expect(trace.logs[200].message).toContain('上限');
+    // 被丢弃的是 flood-log-199..499 共 301 条（超长那条被截断保留，不计入）
+    expect(trace.logsTruncated).toBe(301);
+    for (const entry of trace.logs) {
+      expect(entry.message.length).toBeLessThanOrEqual(2000 + '…(truncated)'.length);
+    }
+  });
+
+  it('原生 Response 透传，不包包络，但补上 X-Trace-Id', async () => {
     const res = await gateway.app.request(`/api/probe/${VERSION}/response`);
     expect(res.status).toBe(202);
     expect(res.headers.get('x-probe')).toBe('1');
     expect(await res.text()).toBe('raw-body');
+    expect(res.headers.get('x-trace-id')).toBeTruthy();
+  });
+
+  it('每个 /api 响应都携带 X-Trace-Id，与 trace 的 traceId 一致', async () => {
+    const ok = await gateway.app.request(`/api/probe/${VERSION}/hello`);
+    expect(ok.headers.get('x-trace-id')).toBe(lastTrace(infos).traceId);
+
+    const boom = await gateway.app.request(`/api/probe/${VERSION}/boom`);
+    expect(boom.headers.get('x-trace-id')).toBe(lastTrace(infos).traceId);
+
+    const miss = await gateway.app.request(`/api/probe/${VERSION}/nope`);
+    expect(miss.headers.get('x-trace-id')).toBe(lastTrace(infos).traceId);
+
+    // 流式路径的重包装由「原生 Response 透传」用例覆盖；/stream fixture 的定时器
+    // 依赖沙箱未注入的 clearInterval，这里不消费它（沙箱白名单缺口另行处理）
   });
 
   it('清单在、模块文件缺失 → 部署不一致 500', async () => {

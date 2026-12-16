@@ -20,6 +20,8 @@
     "hono": "^4.12.14",
     "lru-cache": "^11.6.0",
     "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "pino-roll": "^4.0.0",
     "reflect-metadata": "^0.2.2",
     "typeorm": "^1.1.4"
   },

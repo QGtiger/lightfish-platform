@@ -10,6 +10,14 @@ export interface ExecutionLog {
   offsetMs: number;
 }
 
+/** 各阶段耗时（毫秒），未到达的阶段缺省 */
+export interface TraceStages {
+  registryMs?: number;
+  manifestMs?: number;
+  moduleMs?: number;
+  execMs?: number;
+}
+
 /** 一次请求的完整 trace，落 stdout 的是它的 JSON */
 export interface RequestTrace {
   traceId: string;
@@ -28,6 +36,16 @@ export interface RequestTrace {
   logs: ExecutionLog[];
   /** 失败原因摘要（内部错误只进这里，不进响应） */
   error?: string;
+  /** 调用方 IP：X-Forwarded-For 首段 → X-Real-IP */
+  ip?: string;
+  /** 调用方 User-Agent（截断） */
+  ua?: string;
+  /** 请求的 query 参数（去 ?） */
+  query?: string;
+  /** 各阶段耗时 */
+  stages?: TraceStages;
+  /** 业务日志超过上限被丢弃的条数 */
+  logsTruncated?: number;
 }
 
 const CONSOLE_LEVEL_MAP: Record<string, ExecutionLog['level']> = {
@@ -57,9 +75,9 @@ export function consoleMethodToLevel(method: string): ExecutionLog['level'] | un
   return CONSOLE_LEVEL_MAP[method];
 }
 
-/** 把一条 trace 写进日志（JSON 一行）。trace 的输出级别固定用 info */
+/** 把一条 trace 写进日志（结构化事件：字段摊平、恒写，不受日志级别影响） */
 export function writeTrace(logger: Logger, trace: RequestTrace): void {
-  logger.info(JSON.stringify(trace));
+  logger.event(trace as unknown as Record<string, unknown>);
 }
 
 export function newTraceId(appName: string): string {

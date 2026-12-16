@@ -6,7 +6,7 @@ import { VmExecutor } from './executor';
 import { requestLogStore } from './console';
 import type { Logger } from '../trace/logger';
 
-const silentLogger: Logger = { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} };
+const silentLogger: Logger = { error: () => {}, warn: () => {}, info: () => {}, debug: () => {}, event: () => {} };
 const FIXTURE_DIR = join(process.cwd(), 'test/fixtures/apps');
 
 /** 测试用 50ms 超时，死循环与挂起用例不必等 10 秒 */
@@ -28,7 +28,7 @@ describe('VmExecutor 的沙箱约束', () => {
     const { store, executor } = makeExecutor();
     const module = await executor.getModule('probe', '20261214000001', 'hello.js');
     const logs: never[] = [];
-    const result = await requestLogStore.run({ logs, startMs: Date.now() }, () =>
+    const result = await requestLogStore.run({ logs, startMs: Date.now(), dropped: 0 }, () =>
       executor.invokeHandler(module, { get: (key: string) => (key === 'params' ? { id: '42' } : undefined) }),
     );
     expect((result as any).message).toBe('hello');
@@ -63,7 +63,7 @@ describe('VmExecutor 的沙箱约束', () => {
     );
     const module = await executor.getModule('x', 'v1', 'ok.js');
     const logs: never[] = [];
-    const result = (await requestLogStore.run({ logs, startMs: Date.now() }, () =>
+    const result = (await requestLogStore.run({ logs, startMs: Date.now(), dropped: 0 }, () =>
       executor.invokeHandler(module, null),
     )) as any;
     expect(result.sep).toBe('/');
@@ -76,7 +76,7 @@ describe('VmExecutor 的沙箱约束', () => {
     const module = await executor.getModule('probe', '20261214000001', 'requirex.js');
     const logs: never[] = [];
     await expect(
-      requestLogStore.run({ logs, startMs: Date.now() }, () => executor.invokeHandler(module, null)),
+      requestLogStore.run({ logs, startMs: Date.now(), dropped: 0 }, () => executor.invokeHandler(module, null)),
     ).rejects.toThrow(/not allowed in sandbox/);
     void store;
   });
@@ -85,7 +85,7 @@ describe('VmExecutor 的沙箱约束', () => {
     const { store, executor } = makeExecutor();
     const module = await executor.getModule('probe', '20261214000001', 'env-probe.js');
     const logs: never[] = [];
-    const result = (await requestLogStore.run({ logs, startMs: Date.now() }, () =>
+    const result = (await requestLogStore.run({ logs, startMs: Date.now(), dropped: 0 }, () =>
       executor.invokeHandler(module, null),
     )) as any;
     expect(result.envKeys).toEqual(['NODE_ENV']);
@@ -98,15 +98,15 @@ describe('VmExecutor 的沙箱约束', () => {
     const loop = await executor.getModule('probe', '20261214000001', 'loop.js');
     const logs: never[] = [];
     await expect(
-      requestLogStore.run({ logs, startMs: Date.now() }, () => executor.invokeHandler(loop, null)),
+      requestLogStore.run({ logs, startMs: Date.now(), dropped: 0 }, () => executor.invokeHandler(loop, null)),
     ).rejects.toBeInstanceOf(ServerError);
     await expect(
-      requestLogStore.run({ logs, startMs: Date.now() }, () => executor.invokeHandler(loop, null)),
+      requestLogStore.run({ logs, startMs: Date.now(), dropped: 0 }, () => executor.invokeHandler(loop, null)),
     ).rejects.toMatchObject({ code: 503 });
 
     // 死循环之后，网关还能正常执行别的 handler
     const hello = await executor.getModule('probe', '20261214000001', 'hello.js');
-    const result = await requestLogStore.run({ logs, startMs: Date.now() }, () =>
+    const result = await requestLogStore.run({ logs, startMs: Date.now(), dropped: 0 }, () =>
       executor.invokeHandler(hello, { get: () => undefined }),
     );
     expect((result as any).message).toBe('hello');
@@ -118,7 +118,7 @@ describe('VmExecutor 的沙箱约束', () => {
     const hang = await executor.getModule('probe', '20261214000001', 'hang.js');
     const logs: never[] = [];
     await expect(
-      requestLogStore.run({ logs, startMs: Date.now() }, () => executor.invokeHandler(hang, null)),
+      requestLogStore.run({ logs, startMs: Date.now(), dropped: 0 }, () => executor.invokeHandler(hang, null)),
     ).rejects.toMatchObject({ code: 503 });
     void store;
   });
@@ -146,7 +146,7 @@ describe('VmExecutor 的沙箱约束', () => {
     const module = await executor.getModule('x', 'v1', 'boom.js');
     const logs: never[] = [];
     await expect(
-      requestLogStore.run({ logs, startMs: Date.now() }, () => executor.invokeHandler(module, null)),
+      requestLogStore.run({ logs, startMs: Date.now(), dropped: 0 }, () => executor.invokeHandler(module, null)),
     ).rejects.toThrow('boom');
   });
 });

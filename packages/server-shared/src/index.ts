@@ -15,6 +15,7 @@
 
 export { ServerError, isServerError } from './errors';
 export { buildHonoApp } from './honoServer';
+export type { SkeletonLogger } from './honoServer';
 export { serveApp } from './serve';
 export { createHonoApp } from './createHonoApp';
 export type { CreateHonoAppConfig } from './createHonoApp';

@@ -8,7 +8,7 @@ import { matchRoute } from './match';
 import { ManifestNotFoundError, ModuleNotFoundError, StorageAccessDeniedError, type AssetFetcher, type Manifest } from './types';
 import type { Logger } from '../trace/logger';
 
-const silentLogger: Logger = { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} };
+const silentLogger: Logger = { error: () => {}, warn: () => {}, info: () => {}, debug: () => {}, event: () => {} };
 // 包内脚本（vitest / tsx）的工作目录固定是 apps/backend-gateway
 const FIXTURE_DIR = join(process.cwd(), 'test/fixtures/apps');
 

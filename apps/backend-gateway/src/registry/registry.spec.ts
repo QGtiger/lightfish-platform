@@ -7,7 +7,7 @@ function fakeDataSource(find: ReturnType<typeof vi.fn>): DataSource {
   return { getRepository: () => ({ find }) } as unknown as DataSource;
 }
 
-const silentLogger: Logger = { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} };
+const silentLogger: Logger = { error: () => {}, warn: () => {}, info: () => {}, debug: () => {}, event: () => {} };
 
 /** 一行 apps 表记录，够 map 用 */
 const row = (id: string, currentVersion: number) => ({ id, currentVersion, enabled: true });

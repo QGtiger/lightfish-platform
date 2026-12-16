@@ -259,8 +259,22 @@ handler 里 `c.get('db')` 拿共享连接池的 Drizzle 实例、`c.get('params'
 | `MODULE_CACHE_MAX` | | `1000` | 编译后模块的缓存条数上限 |
 | `NEGATIVE_CACHE_TTL_MS` | | `5000` | manifest 缺失的负缓存时长，0 表示不缓存 |
 | `LOG_LEVEL` | | `info` | `error` / `warn` / `info` / `debug` |
+| `TRACE_DIR` | | （不落盘） | 日志落盘目录：配置即启用（compose 兜底 `/app/logs` 并挂载宿主机 `logs/backend-gateway`） |
+| `TRACE_RETENTION_DAYS` | | `30` | 落盘日志保留天数，按文件名日期自动清理 |
 
 沙箱内的代码只看到白名单环境变量（默认仅 `NODE_ENV`），数据库密码等网关配置对业务代码不可见。
+
+### 日志与排查
+
+每个请求产生一条 JSON trace（含 appName、version、路由、来源 IP/UA、query、各阶段耗时、业务日志、失败堆栈），并且**每个 `/api/*` 响应都带 `X-Trace-Id` 响应头**——用户反馈问题时让对方提供这个编号即可精确定位。日志双路输出：stdout（`docker logs`，实时查看，json-file 已封顶 10m×3）+ 落盘文件（部署重建不丢）。
+
+落盘文件在 `logs/backend-gateway/backend.<日期>.log`（JSON Lines，一行一事件，保留 30 天自动清理）。排查一条请求：
+
+```bash
+grep 'req-<appName>-xxxx' logs/backend-gateway/backend.2026-12-15.log | jq
+```
+
+首行是一条启动记录（构建版本、存储模式、日志级别、落盘目录），历史日志可对应到产生它的构建。业务日志在 trace 的 `logs[]` 里按请求起点的偏移时间排列（单请求上限 200 条，溢出计入 `logsTruncated`）。
 
 ### 健康检查（:3001）
 

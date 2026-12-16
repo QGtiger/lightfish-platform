@@ -12,6 +12,7 @@
     { "pattern": "/response", "file": "response.js", "params": [] },
     { "pattern": "/stream", "file": "stream.js", "params": [] },
     { "pattern": "/missing", "file": "nope.js", "params": [] },
-    { "pattern": "/busererror", "file": "server-error.js", "params": [] }
+    { "pattern": "/busererror", "file": "server-error.js", "params": [] },
+    { "pattern": "/flood", "file": "flood.js", "params": [] }
   ]
 }

@@ -6,7 +6,7 @@ import { ManifestNotFoundError, ModuleNotFoundError } from '../assets/types';
 import type { AppRegistry } from '../registry/registry';
 import type { VmExecutor } from '../sandbox/executor';
 import { requestLogStore } from '../sandbox/console';
-import { newTraceId, writeTrace, type ExecutionLog } from '../trace/trace';
+import { newTraceId, writeTrace, type ExecutionLog, type TraceStages } from '../trace/trace';
 import type { Logger } from '../trace/logger';
 
 /** appName：字母数字与 . _ -；version：latest 或纯数字 */
@@ -42,8 +42,18 @@ export interface DispatchDeps {
 export function createDispatch(deps: DispatchDeps): DynamicRouteExecutor {
   return async (c, requestPath, { checkRouteModule, appName, version }) => {
     const traceId = newTraceId(appName);
+    // 所有 /api 响应（含骨架 onError / notFound 包装的）都带回本次 traceId
+    c.header('X-Trace-Id', traceId);
     const startMs = Date.now();
     const logs: ExecutionLog[] = [];
+    // 业务日志收集上下文：dropped 供封顶计数（console.ts 写入）
+    const logStore = { logs, startMs, dropped: 0 };
+    // 调用来源（经 nginx 时 X-Forwarded-For / X-Real-IP 已由代理置位）
+    const xff = c.req.header('x-forwarded-for');
+    const ip = xff?.split(',')[0]?.trim() || c.req.header('x-real-ip') || undefined;
+    const ua = c.req.header('user-agent');
+    const query = new URL(c.req.url).search.replace(/^\?/, '') || undefined;
+    const stages: TraceStages = {};
 
     let resolvedVersion = version;
     let handler: string | null = null;
@@ -58,7 +68,9 @@ export function createDispatch(deps: DispatchDeps): DynamicRouteExecutor {
       }
 
       // 2. 停用拦截：启用表里没有的 app，latest 与固定版本一律 404
+      const registryStart = Date.now();
       const enabledVersion = await deps.registry.lookup(appName);
+      stages.registryMs = Date.now() - registryStart;
       if (enabledVersion === undefined) {
         code = 404;
         throw new ServerError('app not found', 404);
@@ -69,6 +81,7 @@ export function createDispatch(deps: DispatchDeps): DynamicRouteExecutor {
 
       // 3. manifest（缺失 → 404 + 负缓存）
       let manifest;
+      const manifestStart = Date.now();
       try {
         manifest = await deps.assets.getManifest(appName, resolvedVersion);
       } catch (error) {
@@ -77,6 +90,8 @@ export function createDispatch(deps: DispatchDeps): DynamicRouteExecutor {
           throw new ServerError('no artifacts for this version', 404);
         }
         throw error;
+      } finally {
+        stages.manifestMs = Date.now() - manifestStart;
       }
 
       // 4. 路由匹配
@@ -94,6 +109,7 @@ export function createDispatch(deps: DispatchDeps): DynamicRouteExecutor {
 
       // 5. 加载模块（清单在、文件不在 → 部署不一致 → 500）
       let loaded;
+      const moduleStart = Date.now();
       try {
         loaded = await deps.executor.getModule(appName, resolvedVersion, matched.route.file);
       } catch (error) {
@@ -102,6 +118,8 @@ export function createDispatch(deps: DispatchDeps): DynamicRouteExecutor {
           throw new ServerError('route module missing (deployment inconsistent)', 500);
         }
         throw error;
+      } finally {
+        stages.moduleMs = Date.now() - moduleStart;
       }
 
       // 6. 方法约束（骨架提供的校验，非法 → 405）
@@ -112,11 +130,19 @@ export function createDispatch(deps: DispatchDeps): DynamicRouteExecutor {
       (c.get('db') as { dialect?: { casing?: { clearCache?: () => void } } } | undefined)?.dialect?.casing?.clearCache?.();
 
       // 8. 执行：进入 ALS 作用域，业务 console 路由到本次请求的 logs
-      const result = await requestLogStore.run({ logs, startMs }, () =>
-        deps.executor.invokeHandler(loaded, c),
-      );
+      const execStart = Date.now();
+      let result: unknown;
+      try {
+        result = await requestLogStore.run(logStore, () => deps.executor.invokeHandler(loaded, c));
+      } finally {
+        stages.execMs = Date.now() - execStart;
+      }
       if (result instanceof Response) {
         code = result.status;
+        // 原生 Response（流式等）绕过 c.json，context 头不在其上：重包装补 X-Trace-Id
+        const headers = new Headers(result.headers);
+        headers.set('X-Trace-Id', traceId);
+        return new Response(result.body, { status: result.status, statusText: result.statusText, headers });
       }
       return result;
     } catch (error) {
@@ -126,9 +152,8 @@ export function createDispatch(deps: DispatchDeps): DynamicRouteExecutor {
         throw error;
       }
       code = 500;
-      // 内部错误：细节（含堆栈）只进 trace 和进程日志，响应换成 traceId 引用
+      // 内部错误：细节（含堆栈）只进 trace，不重复落进程日志，响应换成 traceId 引用
       errorDetail = error instanceof Error ? (error.stack ?? error.message) : String(error);
-      deps.logger.error(`[${traceId}] ${errorDetail}`);
       throw new Error(`internal error (trace ${traceId})`);
     } finally {
       writeTrace(deps.logger, {
@@ -142,6 +167,11 @@ export function createDispatch(deps: DispatchDeps): DynamicRouteExecutor {
         code,
         durationMs: Date.now() - startMs,
         logs,
+        ...(ip !== undefined ? { ip } : {}),
+        ...(ua !== undefined ? { ua } : {}),
+        ...(query !== undefined ? { query } : {}),
+        ...(Object.keys(stages).length > 0 ? { stages } : {}),
+        ...(logStore.dropped > 0 ? { logsTruncated: logStore.dropped } : {}),
         ...(errorDetail !== undefined ? { error: errorDetail } : {}),
       });
     }

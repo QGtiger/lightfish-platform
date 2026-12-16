@@ -7,7 +7,7 @@ import { createDispatch } from './dispatch/dispatch';
 import { registerHealthRoutes } from './health/health';
 import { AppRegistry } from './registry/registry';
 import { VmExecutor } from './sandbox/executor';
-import { createConsoleLogger, type Logger } from './trace/logger';
+import { createPinoLogger, type Logger } from './trace/logger';
 import type { GatewayConfig } from './config/environment';
 
 /** 组装依赖的注入口，测试可以替掉任意一块 */
@@ -29,7 +29,13 @@ export interface Gateway {
  * 再叠加健康端点。骨架负责 /api/* 解析、方法约束与响应包装。
  */
 export async function createGateway(config: GatewayConfig, deps?: Partial<GatewayDeps>): Promise<Gateway> {
-  const logger = deps?.logger ?? createConsoleLogger(config.logLevel);
+  const logger =
+    deps?.logger ??
+    (await createPinoLogger({
+      logLevel: config.logLevel,
+      traceDir: config.traceDir,
+      traceRetentionDays: config.traceRetentionDays,
+    }));
 
   // 注册表连业务库分离：registry 用只读连接读 lightfish_platform，
   // databaseUrl 交给骨架建业务连接池（drizzle，handler 里 c.get('db')）
@@ -52,9 +58,11 @@ export async function createGateway(config: GatewayConfig, deps?: Partial<Gatewa
 
   const dispatch = createDispatch({ registry, assets, executor, logger });
 
-  // databaseUrl 交给骨架建业务连接池（drizzle，handler 里 c.get('db')）
+  // databaseUrl 交给骨架建业务连接池（drizzle，handler 里 c.get('db')）；
+  // logger 注入骨架：onError / 池错误 / 启动探测都走统一出口（JSON），不再裸 console
   const { app, close } = await buildHonoApp({
     databaseUrl: config.databaseUrl,
+    logger,
     onDatabaseError: (error) => logger.error(`业务连接池错误：${error.message}`),
     dynamicRouteExecutor: dispatch,
   });

@@ -1,20 +1,28 @@
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppEntity, AppVersionEntity } from '@lightfish/platform-registry';
 import { createGateway, type Gateway } from '../src/app';
 import type { GatewayConfig } from '../src/config/environment';
-import { clearTables } from './test-database';
+import { createPinoLogger } from '../src/trace/logger';
+import { logFileDate } from '../src/trace/retention';
+import { clearTables, resolveTestDatabaseUrl } from './test-database';
 
 const FIXTURE_DIR = join(process.cwd(), 'test/fixtures/apps');
 const VERSION = '20261214000001';
 const OLD_VERSION = '20260101000000';
+// e2e 走真实 pino logger：trace 断言从落盘文件读（覆盖 stdout+文件双路的文件侧）
+const TRACE_DIR = mkdtempSync(join(tmpdir(), 'trace-e2e-'));
 
 // 环境变量由 test/e2e-env.ts 设置（指向测试库与 fixture 目录）
 const config: GatewayConfig = {
   port: 3101,
   databaseUrl: process.env.DATABASE_URL ?? '',
-  registryDatabaseUrl: 'postgres://u:p@localhost:5432/db',
+  // 注册表与业务共用测试库：insertApp 写的 apps 行由注册表的只读 DataSource 读取
+  // （三库拓扑时曾写死假连接 u:p@localhost:5432/db，环境没有 5432 时整个套件挂起）
+  registryDatabaseUrl: resolveTestDatabaseUrl(),
   storage: { kind: 'local', dir: FIXTURE_DIR },
   handlerTimeoutMs: 200,
   fetchTimeoutMs: 5_000,
@@ -22,13 +30,27 @@ const config: GatewayConfig = {
   moduleCacheMax: 100,
   negativeCacheTtlMs: 0,
   logLevel: 'error',
+  traceDir: TRACE_DIR,
+  traceRetentionDays: 30,
 };
 
 let dataSource: DataSource;
 let gateway: Gateway;
-const traces: string[] = [];
+let logger: Awaited<ReturnType<typeof createPinoLogger>>;
 
 const json = (res: Response) => res.json() as Promise<any>;
+
+/** 从落盘文件读全部结构化事件（含启动记录），每行一个 JSON */
+function readEvents(): any[] {
+  return readdirSync(TRACE_DIR)
+    .filter((f) => logFileDate(f) !== undefined)
+    .flatMap((f) => readFileSync(join(TRACE_DIR, f), 'utf-8').trim().split('\n').filter(Boolean))
+    .map((line) => JSON.parse(line) as any);
+}
+
+function readTraces(): any[] {
+  return readEvents().filter((record) => typeof record.traceId === 'string');
+}
 
 async function insertApp(id: string, currentVersion: number, enabled = true): Promise<void> {
   await dataSource.getRepository(AppEntity).insert({ id, enabled, currentVersion, config: {}, headers: {} });
@@ -45,18 +67,13 @@ beforeAll(async () => {
   await dataSource.initialize();
   await clearTables(dataSource);
 
-  gateway = await createGateway(config, {
-    logger: {
-      error: () => {},
-      warn: () => {},
-      info: (m) => traces.push(m),
-      debug: () => {},
-    },
-  });
+  logger = await createPinoLogger({ logLevel: 'error', traceDir: TRACE_DIR, traceRetentionDays: 30 });
+  gateway = await createGateway(config, { logger });
 });
 
 afterAll(async () => {
   await gateway.close();
+  await logger.close();
   await dataSource.destroy();
 });
 
@@ -112,12 +129,24 @@ describe('后端网关 e2e（真库 + fixture 产物）', () => {
     expect(all.status).toBe(200);
   });
 
-  it('每个请求产生一条 JSON trace', async () => {
+  // 启动记录（backend-gateway started）由 main.ts 的 bootstrap 发出，createGateway 不发；
+  // 它的验证在本地启动冒烟里做（TRACE_DIR 文件首行可见）
+
+  it('每个请求产生一条 trace 并落盘，响应带 X-Trace-Id；失败请求同样落盘', async () => {
     const res = await gateway.app.request(`/api/probe/${VERSION}/hello`);
+    expect(res.headers.get('x-trace-id')).toBeTruthy();
     await json(res);
-    const trace = JSON.parse(traces[traces.length - 1]);
+    const traces = readTraces();
+    expect(traces.length).toBeGreaterThanOrEqual(1);
+    const trace = traces[traces.length - 1];
     expect(trace).toMatchObject({ appName: 'probe', version: VERSION, code: 200, method: 'GET', path: '/hello' });
-    expect(trace.traceId).toBeDefined();
+    expect(trace.traceId).toBe(res.headers.get('x-trace-id'));
     expect(trace.durationMs).toBeGreaterThanOrEqual(0);
+
+    // 失败请求同样落盘，头与 trace 一致
+    const miss = await gateway.app.request(`/api/probe/${VERSION}/nope`);
+    expect(miss.headers.get('x-trace-id')).toBeTruthy();
+    const missTrace = readTraces().find((t) => t.traceId === miss.headers.get('x-trace-id'));
+    expect(missTrace).toMatchObject({ code: 404, handler: null });
   });
 });

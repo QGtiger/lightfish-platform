@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildHonoApp } from './honoServer';
 
 const executor = async () => ({ echo: true });
@@ -93,6 +93,78 @@ describe('buildHonoApp 的连接池外露', () => {
       expect(built.pool).not.toBeNull();
     } finally {
       await built.close();
+    }
+  });
+});
+
+describe('buildHonoApp 的日志注入', () => {
+  const makeLogger = () => {
+    const errors: string[] = [];
+    const warns: string[] = [];
+    const infos: string[] = [];
+    const logger = {
+      error: (m: string) => errors.push(m),
+      warn: (m: string) => warns.push(m),
+      info: (m: string) => infos.push(m),
+    };
+    return { logger, errors, warns, infos };
+  };
+
+  it('注入 logger 后 onError 走 logger，只含 message 不含堆栈', async () => {
+    const { logger, errors } = makeLogger();
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let built: Awaited<ReturnType<typeof buildHonoApp>> | undefined;
+    try {
+      built = await buildHonoApp({
+        databaseUrl: '',
+        logger,
+        dynamicRouteExecutor: async () => {
+          throw new Error('boom with postgres://user:secret');
+        },
+      });
+      const res = await built.app.request('/api/myapp/latest/x');
+      expect(((await res.json()) as any).code).toBe(500);
+      expect(errors.join('\n')).toContain('[API ERROR] boom with postgres://user:secret');
+      // 堆栈不进骨架日志（细节由执行层的请求 trace 保管）
+      expect(errors.join('\n')).not.toContain('    at ');
+      expect(consoleSpy).not.toHaveBeenCalled();
+    } finally {
+      await built?.close();
+      consoleSpy.mockRestore();
+    }
+  });
+
+  it('未注入 logger 时回落 console（保持既有行为）', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let built: Awaited<ReturnType<typeof buildHonoApp>> | undefined;
+    try {
+      built = await buildHonoApp({
+        databaseUrl: '',
+        dynamicRouteExecutor: async () => {
+          throw new Error('boom');
+        },
+      });
+      await built.app.request('/api/myapp/latest/x');
+      expect(consoleSpy).toHaveBeenCalled();
+    } finally {
+      await built?.close();
+      consoleSpy.mockRestore();
+    }
+  });
+
+  it('非法 appName 的 400 也走注入的 logger', async () => {
+    const { logger, errors } = makeLogger();
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let built: Awaited<ReturnType<typeof buildHonoApp>> | undefined;
+    try {
+      built = await buildHonoApp({ databaseUrl: '', logger, dynamicRouteExecutor: executor });
+      const res = await built.app.request('/api/bad$name/latest/x');
+      expect(((await res.json()) as any).code).toBe(400);
+      expect(errors.join('\n')).toContain('[API ERROR] invalid appName or version');
+      expect(consoleSpy).not.toHaveBeenCalled();
+    } finally {
+      await built?.close();
+      consoleSpy.mockRestore();
     }
   });
 });
