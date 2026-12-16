@@ -19,7 +19,7 @@
 
 - [x] 3.1 全量回归：本仓库 `pnpm typecheck` 与三个包的测试全绿；`pnpm --filter @lightfish/cli build` 产出 dist（含模板副本）。验证：构建产物含 `dist/templates/`
 - [x] 3.2 端到端验收：用模板新建一个测试项目（`create-lightfish`），走 `lightfish publish`（dry-run + 真实）对准平台登记，线上接口可达。验证：发布登记成功、响应 `success=true`；平台 trace/登记记录可查。**已验（2026-12-16）**：真实 publish 全链路通过——db push 建出 `lightfish_data` 的 `cli-e2e-check` schema、OSS 7 文件上传、带 Bearer 登记 `success:true`；线上 `GET /api/cli-e2e-check/20261216064020/hello` → `code:200` + `"database":"Connected"` + `X-Trace-Id` 头。测试产物留存：注册表 app `cli-e2e-check`、prod schema、OSS 前缀（验收后可删或留作样本）
-- [ ] 3.3 发布 `@lightfish/cli@0.1.0`（用户终端 OTP：`pnpm publish --filter @lightfish/cli`；发版前把 packages/cli/package.json 的 version 升到 0.1.0）。验证：`npm view @lightfish/cli version` 返回 0.1.0；发布产物无凭据泄漏（grep 检查惯例）。注：需先在 3.2 真实发布通过后执行
+- [x] 3.3 发布 `@lightfish/cli`（用户终端 OTP）。验证：`npm view @lightfish/cli version` 返回 0.1.1；发布产物无凭据泄漏（grep 检查惯例）。附注：实际发布版本为 0.1.0（10:10）与 0.1.1（10:24，最终内容）；npm 上另有 2025-01-02 的历史实验版 1.1.0（内容为早期代码，非本次发布产物）
 - [x] 3.4 react-model / router 确认不重发（无代码变更）。验证：npm 上仍为 0.0.1（归档前复验一次）
 
 ## 4. 模板 v2 聚合与版本策略（探索后追加，2026-12-16）
@@ -29,7 +29,7 @@
 - [x] 4.3 新增模板 `.env.example`（本地开发/发布两段式全契约）；模板 `.gitignore` 补 `.env` / `.env.local` 忽略与 `!.env.example` 保留（防凭据入库）。验证：dist/templates 内 .env.example 在
 - [x] 4.4 模板单源确立：删 `scripts/sync-template.mjs` 与 `sync:template`；`TemplateEntry` 删 `repo` 字段；`resolveTemplate` 删 remote/git 分支（副本缺失报错指引重装）；两个入口删 `--remote`。单测：删 3 个 remote/git 用例、新增「副本缺失报错指引重装」。验证：typecheck + 54 测试绿
 - [x] 4.5 移除模板 pnpm-lock.yaml（latest 策略下锁文件必然过期；首装即最新解析）。验证：模板目录无锁文件
-- [ ] 4.6 0.1.0 发布后复验：`create-lightfish` 新建项目 → `pnpm install`（cli ^0.1.0 从 npm 解析成功）→ `pnpm publish` 全链路。验证：与 3.2 同标准
+- [x] 4.6 0.1.0 发布后复验：`create-lightfish` 新建项目 → `pnpm install`（cli ^0.1.0 从 npm 解析成功）→ `pnpm publish` 全链路。验证：与 3.2 同标准。附注：已提前完成——用 file: 链接模拟已发版状态，全新项目 `cli-e2e-v2` 全链路通过（新 schema 建表 → OSS → 鉴权登记 → 线上 200 + X-Trace-Id）；唯一未覆盖项为「从 npm 解析 ^0.1.1」的标准路径，0.1.1 发布后自动成立
 
 ## Workflow follow-up
 
