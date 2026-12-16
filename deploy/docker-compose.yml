@@ -23,6 +23,8 @@ services:
       HTML_CACHE_MAX: ${HTML_CACHE_MAX:-200}
       FETCH_TIMEOUT_MS: ${FETCH_TIMEOUT_MS:-10000}
       LOG_LEVEL: ${LOG_LEVEL:-log}
+      # 页面注入的 SERVER_API 兜底值：app 的 config 没配 SERVER_API 时使用（新发布的 app 常没有 config）
+      SERVER_API: ${SERVER_API:-https://api.lightfish.top}
     depends_on:
       postgres:
         condition: service_healthy

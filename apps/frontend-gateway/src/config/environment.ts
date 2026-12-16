@@ -31,6 +31,10 @@ export class Environment {
   @Min(0)
   HTML_CACHE_MAX: number = 200;
 
+  /** 页面注入的 SERVER_API 兜底值：app 的 config 没配 SERVER_API 时使用，显式配置可覆盖 */
+  @IsString()
+  SERVER_API: string = 'https://api.lightfish.top';
+
   /** 拉取 index.html 的超时（毫秒） */
   @IsInt()
   @Min(1)

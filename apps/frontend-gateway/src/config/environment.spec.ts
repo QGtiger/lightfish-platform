@@ -58,3 +58,22 @@ describe('toNestLogLevels', () => {
     expect(toNestLogLevels('debug')).toEqual(['error', 'warn', 'log', 'verbose', 'debug']);
   });
 });
+
+describe("SERVER_API", () => {
+  it("未配置时用兜底值 api.lightfish.top", () => {
+    const env = validateEnvironment({
+      DATABASE_URL: "postgres://u:p@localhost:5432/db",
+      ADMIN_TOKEN: "tok",
+    });
+    expect(env.SERVER_API).toBe("https://api.lightfish.top");
+  });
+
+  it("显式配置时覆盖兜底值", () => {
+    const env = validateEnvironment({
+      DATABASE_URL: "postgres://u:p@localhost:5432/db",
+      ADMIN_TOKEN: "tok",
+      SERVER_API: "https://staging-api.example.com",
+    });
+    expect(env.SERVER_API).toBe("https://staging-api.example.com");
+  });
+});

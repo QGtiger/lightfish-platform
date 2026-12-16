@@ -297,8 +297,9 @@ describe('前端网关 (e2e)', () => {
 
       const response = await visit('/', 'demo.test').expect(200).expect('Content-Type', 'text/html; charset=utf-8');
       expect(response.headers['x-app']).toBe('demo');
+      // app.config 没配 SERVER_API 时，注入兜底值（env SERVER_API，默认 api.lightfish.top）
       expect(response.text).toContain(
-        '<script>window.__ROUTER_APP_CONFIG__={"API_URL":"https://api.test","version":3,"appName":"demo"};</script></head><body>demo</body></html>',
+        '<script>window.__ROUTER_APP_CONFIG__={"SERVER_API":"https://api.lightfish.top","API_URL":"https://api.test","version":3,"appName":"demo"};</script></head><body>demo</body></html>',
       );
     });
 

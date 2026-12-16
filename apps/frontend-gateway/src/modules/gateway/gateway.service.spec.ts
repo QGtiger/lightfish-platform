@@ -21,7 +21,7 @@ function mockFetch() {
   return vi.spyOn(globalThis, 'fetch');
 }
 
-async function createService(overrides: Partial<{ FETCH_TIMEOUT_MS: number; HTML_CACHE_MAX: number }> = {}) {
+async function createService(overrides: Partial<{ FETCH_TIMEOUT_MS: number; HTML_CACHE_MAX: number; SERVER_API: string }> = {}) {
   const snapshot: RouteAppSnapshot[] = [demo];
   const moduleRef = await Test.createTestingModule({
     providers: [
@@ -31,7 +31,7 @@ async function createService(overrides: Partial<{ FETCH_TIMEOUT_MS: number; HTML
         provide: ConfigService,
         useValue: {
           getOrThrow: (key: string) =>
-            ({ FETCH_TIMEOUT_MS: 1000, HTML_CACHE_MAX: 2, ...overrides })[key],
+            ({ FETCH_TIMEOUT_MS: 1000, HTML_CACHE_MAX: 2, SERVER_API: 'https://api.example.com', ...overrides })[key],
         },
       },
     ],
@@ -64,9 +64,24 @@ describe('GatewayService', () => {
     const { service } = await createService();
     const page = await service.buildPageResponse(demo);
     expect(page.html).toContain(
-      '<script>window.__ROUTER_APP_CONFIG__={"API_URL":"https://api.example.com","version":2,"appName":"demo"};</script></head>',
+      '<script>window.__ROUTER_APP_CONFIG__={"SERVER_API":"https://api.example.com","API_URL":"https://api.example.com","version":2,"appName":"demo"};</script></head>',
     );
     expect(page.headers).toEqual({});
+  });
+
+  it('SERVER_API：app.config 未配置时用兜底，显式配置时覆盖兜底', async () => {
+    mockFetch().mockResolvedValue(htmlResponse('<head></head><body>hi</body>'));
+    // demo.config 只有 API_URL → SERVER_API 走兜底
+    const { service } = await createService({ SERVER_API: 'https://fallback.example.com' });
+    const page = await service.buildPageResponse(demo);
+    expect(page.html).toContain('"SERVER_API":"https://fallback.example.com"');
+    // 显式配置 → 覆盖兜底
+    const explicit = await service.buildPageResponse({
+      ...demo,
+      config: { SERVER_API: 'https://explicit.example.com' },
+    });
+    expect(explicit.html).toContain('"SERVER_API":"https://explicit.example.com"');
+    expect(explicit.html).not.toContain('fallback.example.com');
   });
 
   it('同一个地址只请求一次，并发请求也只发一次', async () => {

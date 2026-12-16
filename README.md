@@ -131,6 +131,7 @@ curl http://localhost:3000/health
 | `ADMIN_TOKEN` | 是 | | 管理接口令牌，请求头 `Authorization: Bearer <token>` |
 | `HTML_CACHE_MAX` | | `200` | index.html 的缓存条数上限，`0` 表示不缓存 |
 | `FETCH_TIMEOUT_MS` | | `10000` | 拉取 index.html 的超时（毫秒） |
+| `SERVER_API` | | `https://api.lightfish.top` | 页面注入的 SERVER_API 兜底值：app 的 config 没配 SERVER_API 时使用（新发布的 app 常没有 config），app.config 显式配置可覆盖 |
 | `LOG_LEVEL` | | `log` | 日志级别：`error` / `warn` / `log` / `verbose` / `debug` |
 | `POSTGRES_USER` | compose 用 | | 数据库用户名 |
 | `POSTGRES_PASSWORD` | compose 用 | | 数据库密码，会拼进连接串，请只用字母和数字 |
