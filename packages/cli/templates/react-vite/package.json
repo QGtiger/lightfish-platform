@@ -19,12 +19,12 @@
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-router-dom": "6.21.1",
-    "tailwindcss": "^4.3.0",
-    "@lightfish/server": "latest"
+    "tailwindcss": "^4.3.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@lightfish/server": "^0.0.28",
+    "@lightfish/cli": "^0.1.0",
+    "@lightfish/server": "latest",
     "@types/node": "^24.12.3",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
@@ -39,7 +39,6 @@
     "pg": "^8.22.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
-    "vite": "^8.0.12",
-    "@lightfish/cli": "^0.1.0"
+    "vite": "^8.0.12"
   }
 }
