@@ -2,8 +2,8 @@
 
 ## 1. .env 自动加载
 
-- [ ] 1.1 `src/cli.ts` 模块顶层加载项目 `.env`（`dotenv.config()`，非覆盖式；命令执行前生效，覆盖所有子命令）。验证：临时项目只配 `.env`（无 config.databaseUrl）时 `lightfish-server db push` 能解析到连接串并执行（不再报「数据库连接未配置」）
-- [ ] 1.2 `src/plugin/vitePlugin.mts` 模块顶层同样加载（覆盖用户直接运行 `vite` 的场景）。验证：app-docly 场景回归——config 无 databaseUrl、仅 `.env` 时 `pnpm dev` 启动且本地接口连库成功
+- [x] 1.1 `src/cli.ts` 模块顶层加载项目 `.env`（`dotenv.config()`，非覆盖式；命令执行前生效，覆盖所有子命令）。验证：临时项目只配 `.env`（无 config.databaseUrl）时 `lightfish-server db push` 能解析到连接串并执行（不再报「数据库连接未配置」）
+- [x] 1.2 `src/plugin/vitePlugin.mts` 模块顶层同样加载（覆盖用户直接运行 `vite` 的场景）。验证：app-docly 场景回归——config 无 databaseUrl、仅 `.env` 时 `pnpm dev` 启动且本地接口连库成功
 - [x] 1.3 单测：锁定「不覆盖已有 process.env」语义（dotenv 加载后 shell 已设置的值不被 `.env` 覆盖）。验证：`pnpm --filter @lightfish/server test` 绿
 - [x] 1.4 版本 0.0.28 → 0.0.29。验证：`pnpm --filter @lightfish/server build` 成功
 
@@ -14,9 +14,9 @@
 
 ## 3. 发布与收尾
 
-- [ ] 3.1 发布 `@lightfish/server@0.0.29`（用户终端 OTP）。验证：`npm view @lightfish/server version` 返回 0.0.29；发布产物凭据清扫
-- [ ] 3.2 app-docly 依赖升 0.0.29 后全场景复验（dev / db push / release 三态）。验证：全过
-- [ ] 3.3 平台仓提交 + 推 ecs（含 app-docly 侧修复的同步说明）。验证：push 成功
+- [x] 3.1 发布 `@lightfish/server@0.0.29`（用户终端 OTP）。验证：`npm view @lightfish/server version` 返回 0.0.29；发布产物凭据清扫
+- [x] 3.2 app-docly 依赖升 0.0.29 后全场景复验（dev / db push / release 三态）。验证：全过
+- [x] 3.3 平台仓提交 + 推 ecs（含 app-docly 侧修复的同步说明）。验证：push 成功
 
 ## Workflow follow-up
 
