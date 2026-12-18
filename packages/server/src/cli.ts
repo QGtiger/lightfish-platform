@@ -7,11 +7,17 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { config as loadEnvFile } from 'dotenv';
 import { Command } from 'commander';
 import { init } from './commands/init';
 import { dev } from './commands/dev';
 import { buildCommand as build } from './commands/build';
 import { createDbCommand } from './commands/db';
+
+// 加载项目 .env（cwd）：只填充 process.env 中尚不存在的键，
+// 不覆盖 shell/发布客户端注入的环境变量（如发布时注入的线上库连接串）。
+// 必须在命令动作（及其间接加载的用户 config）运行之前生效。
+loadEnvFile();
 
 function readPackageVersion(): string {
   try {

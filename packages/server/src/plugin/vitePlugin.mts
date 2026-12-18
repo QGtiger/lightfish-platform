@@ -1,6 +1,12 @@
+import { config as loadProjectEnv } from 'dotenv'
 import type { Plugin } from 'vite'
 import { getRequestListener } from '@hono/node-server'
 import { loadConfig } from '../commands/shared/config.js'
+
+// 用户直接运行 vite（不经 CLI）时，这里负责在加载项目配置前把 .env 灌进
+// process.env（只填充缺失键，不覆盖 shell/注入变量）。CLI 入口已各自加载，
+// 双方重复加载为空操作。
+loadProjectEnv()
 import { createRouteResolver } from '../commands/shared/routeResolver.js'
 import { buildHonoApp } from '@lightfish/server-shared'
 

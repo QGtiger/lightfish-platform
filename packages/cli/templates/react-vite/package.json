@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc -b && vite build && lightfish-server build && lightfish-server db push",
+    "db:migrate": "lightfish-server db migrate",
+    "db:push": "lightfish-server db push",
     "dev": "vite",
     "lint": "eslint .",
     "preview": "vite preview",

@@ -1,6 +1,6 @@
 {
   "name": "@lightfish/server",
-  "version": "0.0.28",
+  "version": "0.0.29",
   "description": "CLI tool for lightfish server",
   "bin": {
     "lightfish-server": "./dist/cli.js"
