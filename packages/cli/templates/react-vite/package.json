@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "build": "tsc -b && vite build && lightfish-server build && lightfish-server db push",
+    "build": "tsc -b && vite build",
     "db:migrate": "lightfish-server db migrate",
     "db:push": "lightfish-server db push",
     "dev": "vite",

@@ -1,4 +1,4 @@
-# AGENTS.md — template-vite-server
+# AGENTS.md — __PROJECT_NAME__
 
 ## 项目概览
 

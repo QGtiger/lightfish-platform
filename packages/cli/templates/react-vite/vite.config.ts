@@ -1,9 +1,9 @@
 import { defineConfig, type Plugin } from "vite";
+import { CodeInspectorPlugin } from "code-inspector-plugin";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import path from "node:path";
-import { CodeInspectorPlugin } from "code-inspector-plugin";
 import { apiServerPlugin } from "@lightfish/server/plugin";
+import path from "node:path";
 
 function normalizeBase(raw: string | undefined): string {
   if (!raw || raw === "/") return "/";
@@ -46,18 +46,19 @@ function injectRouterAppConfigDev(): Plugin {
 export default defineConfig({
   base: resolveAssetBase(),
   plugins: [
-    injectRouterAppConfigDev(),
-    react(),
-    tailwindcss(),
+    // code-inspector 需在 react 插件之前注册（官方要求，顺序颠倒会有启动警告）
     CodeInspectorPlugin({
       bundler: "vite",
       editor: "code",
     }),
+    injectRouterAppConfigDev(),
+    react(),
+    tailwindcss(),
     apiServerPlugin(),
   ],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   server: {

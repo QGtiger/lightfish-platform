@@ -1,4 +1,4 @@
-# template-vite-server
+# __PROJECT_NAME__
 
 基于 Vite 8 + React 19 + TypeScript 6 的全栈项目模板，前端使用文件系统路由与轻量级状态管理，后端使用 `@lightfish/server` 约定式路由。
 
@@ -23,7 +23,7 @@
 # 安装依赖
 pnpm install
 
-# 启动前端开发服务器（默认 http://localhost:8000）
+# 启动前端开发服务器（默认 http://localhost:5173）
 pnpm dev
 
 # 构建生产版本
