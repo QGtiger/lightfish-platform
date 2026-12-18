@@ -109,7 +109,15 @@ export async function buildHonoApp(config: BuildAppConfig): Promise<BuiltApp> {
   });
 
   // 统一处理跨域与预检请求，避免浏览器拦截前端 API 调用
-  app.use("*", cors({ origin: corsOptions?.origin ?? "*" }));
+  // exposeHeaders：放行 X-Trace-Id 给页面 JS 读取（浏览器默认只暴露安全名单头，
+  // 自定义头对跨域 JS 不可见）——错误提示展示追踪编号依赖此配置
+  app.use(
+    "*",
+    cors({
+      origin: corsOptions?.origin ?? "*",
+      exposeHeaders: ["X-Trace-Id"],
+    }),
+  );
 
   // 初始化数据库连接
   let dbPool: Pool | null = null;
