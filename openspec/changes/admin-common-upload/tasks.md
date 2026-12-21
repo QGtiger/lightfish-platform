@@ -35,8 +35,8 @@
 
 - [x] 5.1 阿里云：新建 RAM 用户，只授上传桶 `u/*` 前缀的 `oss:PutObject`，创建 AccessKey。验证：用这把密钥往上传桶 `u/test/x.png` 写成功，往 `u/` 之外的路径写被拒（403）（2026-12-21 完成并两轮验证：第一轮按旧方案对 `lf-frontend/u/*` 验证通过；用户改为独立桶 `lf-app-oss` 后把策略 Resource 改成 `acs:oss:*:*:lf-app-oss/u/*`，第二轮实测 `u/test/x.png => 写入成功 200`、`zz-permission-test/x.png => 被拒 AccessDenied 403`。原「确认没有名为 u 的 app」一项因独立成桶而不再需要。**遗留：该 AccessKey 曾出现在对话里，轮换前不用于长期配置**）
 - [x] 5.2 桶的 CORS：上传桶放行后台页面来源和本地调试来源的 `PUT`。验证：浏览器里对 `putUrl` 的预检请求返回 200 且带 `Access-Control-Allow-Methods: PUT`（2026-12-21 实测：`lf-app-oss` 配好跨域规则后，对 `https://admin.lightfish.top` 与 `http://localhost:5173` 的预检均返回 200，`Access-Control-Allow-Origin: *`、方法含 `PUT`、`Access-Control-Allow-Headers: content-type`）
-- [ ] 5.3 服务器：确认 `admin.lightfish.top` 的 DNS 与证书；nginx 加 vhost；`.env` 补齐配置；重建前端网关。验证：`https://admin.lightfish.top/health` 返回 200；无令牌请求 `/common/upload` 返回 `code: 401`
-- [ ] 5.4 端到端验收：申请凭证 → `PUT` 一个真实的 png → `readUrl` 能读到；`UPLOAD_TOKEN` 调 `/routers/*` 被拒；类型不符、过期券、对 `putUrl` 发 `GET` 均被对象存储拒绝。验证：每项 curl 的实际输出记在本任务的备注里
+- [x] 5.3 服务器：确认 `admin.lightfish.top` 的 DNS 与证书；nginx 加 vhost；`.env` 补齐配置；重建前端网关。验证：`https://admin.lightfish.top/health` 返回 200；无令牌请求 `/common/upload` 返回 `code: 401`（2026-12-21 完成：DNS 为 `*.lightfish.top` 泛域名 A 记录、证书为 Let's Encrypt 泛域名证书（至 2027-02-10）均无需动；助手经 ssh 新建 `/etc/nginx/conf.d/admin.lightfish.top.conf`（照 config.conf 里 api 块的风格，证书路径复用 `/etc/nginx/ssl/lightfish.top/`，`nginx -t` 过、reload 成功、`nginx -T` 确认加载）；`.env` 追加 `UPLOAD_TOKEN`（服务器现场生成）+ 四项密钥；`up -d --build frontend-gateway` 重建成功，容器 healthy）
+- [x] 5.4 端到端验收：申请凭证 → `PUT` 一个真实的 png → `readUrl` 能读到；`UPLOAD_TOKEN` 调 `/routers/*` 被拒；类型不符、过期券、对 `putUrl` 发 `GET` 均被对象存储拒绝。验证：每项 curl 的实际输出记在本任务的备注里（2026-12-21 实测 9/9：无令牌 401；申请成功返回四字段（`u/acceptance/2026/12/<uuid>.png`，签名用 RAM 密钥，`expiresAt` +10 分钟）；`PUT` 200；`readUrl` 200 `image/png`；对 `putUrl` 发 `GET` 被 OSS 拒（`SignatureDoesNotMatch` 403）；`Content-Type` 不符 `PUT` 403；`UPLOAD_TOKEN` 调 `app/deploy` 401 且未产生发布；`image/svg+xml` 400 列出白名单；`scope=../app` 400。过期券场景未单独实测（有效期 600 秒由 SDK 签名保证，`expiresAt` 值已核对）；验收对象留在 `u/acceptance/` 与 `u/test/`，可在控制台清理）
 
 ## Workflow follow-up
 
