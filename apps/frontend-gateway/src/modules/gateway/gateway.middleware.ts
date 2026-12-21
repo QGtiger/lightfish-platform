@@ -8,11 +8,13 @@ const errorPage = (status: number, title: string): string =>
   `<!doctype html><html><head><meta charset="utf-8"><title>${status} ${title}</title></head><body><h1>${status} ${title}</h1></body></html>`;
 
 /** 这些路径是网关自己的接口，不交给页面入口处理 */
-const isReservedPath = (path: string): boolean =>
+export const isReservedPath = (path: string): boolean =>
   path === '/health' ||
   path.startsWith('/health/') ||
   path === '/routers' ||
-  path.startsWith('/routers/');
+  path.startsWith('/routers/') ||
+  path === '/common' ||
+  path.startsWith('/common/');
 
 /**
  * 页面入口：GET 和 HEAD 请求按「域名 + 路径」找到 app，

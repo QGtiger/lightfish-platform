@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppEntity, AppVersionEntity } from '@lightfish/platform-registry';
-import { AdminGuard, adminTokenProvider } from './routers.guard';
 import { RoutersController } from './routers.controller';
 import { RoutersService } from './routers.service';
 
@@ -9,7 +8,7 @@ import { RoutersService } from './routers.service';
 @Module({
   imports: [TypeOrmModule.forFeature([AppEntity, AppVersionEntity])],
   controllers: [RoutersController],
-  providers: [RoutersService, AdminGuard, adminTokenProvider],
+  providers: [RoutersService],
   exports: [RoutersService],
 })
 export class RoutersModule {}

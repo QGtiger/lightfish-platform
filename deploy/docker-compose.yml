@@ -25,6 +25,18 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-log}
       # 页面注入的 SERVER_API 兜底值：app 的 config 没配 SERVER_API 时使用（新发布的 app 常没有 config）
       SERVER_API: ${SERVER_API:-https://api.lightfish.top}
+      # 通用上传（POST /common/upload）。UPLOAD_TOKEN 只能调通用接口，不能调 /routers/*
+      UPLOAD_TOKEN: ${UPLOAD_TOKEN:-}
+      UPLOAD_URL_TTL_SECONDS: ${UPLOAD_URL_TTL_SECONDS:-600}
+      # 对象存储的密钥配置，四项全有或全无：全部留空时通用上传关闭（接口返回 503），其它功能不受影响。
+      # 上传走独立的桶（如 lf-app-oss），和后端网关的产物桶（OSS_BASE_URL 指向的那个）不是一个桶。
+      # 网关用的密钥应当是只授这个桶 u/* 前缀写入的 RAM 用户，不要复用发布工具那把。
+      # UPLOAD_OSS_BASE_URL 可选：上传桶的公开基址（挂了 CDN 域名才需要），不配时用桶的默认域名
+      OSS_REGION: ${OSS_REGION:-}
+      OSS_BUCKET: ${OSS_BUCKET:-}
+      OSS_ACCESS_KEYID: ${OSS_ACCESS_KEYID:-}
+      OSS_ACCESS_KEYSECRET: ${OSS_ACCESS_KEYSECRET:-}
+      UPLOAD_OSS_BASE_URL: ${UPLOAD_OSS_BASE_URL:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -66,4 +66,36 @@ server {
         # 动态 API 允许更长的执行时间（网关侧还有自己的 handler 超时）
         proxy_read_timeout 60s;
     }
+
+    # 管理域名（下面那个 server）启用并确认可用之后，可以把页面域名上的
+    # 管理接口和通用接口关掉，它们就只剩管理域名一个入口。
+    # 顺序：先开管理域名 -> 发布工具的 DEPLOY_API_URL 改到管理域名 -> 再放开下面两行。
+    # location /routers/ { return 404; }
+    # location /common/ { return 404; }
+}
+
+# 管理域名：管理接口（/routers/*）和通用接口（/common/*）的正式入口。
+# 调用方是发布工具和后台页面，都带着令牌。和页面域名分开，带令牌的入口只有这一个。
+# 把 example.com 换成自己的域名；泛域名证书（*.example.com）已经覆盖这个子域名。
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name admin.example.com;
+
+    ssl_certificate     /etc/nginx/ssl/example.com/fullchain.pem;
+    ssl_certificate_key /etc/nginx/ssl/example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_read_timeout 60s;
+    }
 }

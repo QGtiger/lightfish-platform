@@ -1,5 +1,5 @@
 import { plainToInstance } from 'class-transformer';
-import { IsEnum, IsInt, IsNotEmpty, IsString, Min, validateSync } from 'class-validator';
+import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Min, validateSync } from 'class-validator';
 
 export const LOG_LEVELS = ['error', 'warn', 'log', 'verbose', 'debug'] as const;
 export type LogLevelName = (typeof LOG_LEVELS)[number];
@@ -25,6 +25,47 @@ export class Environment {
   @IsString()
   @IsNotEmpty()
   ADMIN_TOKEN: string;
+
+  /** 上传令牌，可选：配置后 /common/* 也接受它，/routers/* 仍只认 ADMIN_TOKEN */
+  @IsOptional()
+  @IsString()
+  UPLOAD_TOKEN?: string;
+
+  /** 上传地址的有效期（秒） */
+  @IsInt()
+  @Min(1)
+  UPLOAD_URL_TTL_SECONDS: number = 600;
+
+  // 对象存储的密钥配置：四项要么全配，要么全不配（见 validateEnvironment）。
+  // 全部未配置时上传凭证接口返回 503，页面和管理接口不受影响
+  /** 地域，如 oss-cn-beijing */
+  @IsOptional()
+  @IsString()
+  OSS_REGION?: string;
+
+  /** 桶名 */
+  @IsOptional()
+  @IsString()
+  OSS_BUCKET?: string;
+
+  /** 访问密钥 ID。网关用的密钥应当只授 u/* 前缀的写入权限 */
+  @IsOptional()
+  @IsString()
+  OSS_ACCESS_KEYID?: string;
+
+  /** 访问密钥密文 */
+  @IsOptional()
+  @IsString()
+  OSS_ACCESS_KEYSECRET?: string;
+
+  /**
+   * 上传桶的公开 HTTP 基址，可选：配置了就用它拼接上传文件的读取地址（比如挂了 CDN 域名），
+   * 不配时用桶的默认域名（上传地址的主机名）。注意它和后端网关的 OSS_BASE_URL（打包产物桶）
+   * 不是同一个桶的地址，互不相干
+   */
+  @IsOptional()
+  @IsString()
+  UPLOAD_OSS_BASE_URL?: string;
 
   /** index.html 的缓存条数上限，0 表示不缓存 */
   @IsInt()
@@ -52,6 +93,9 @@ function stripBlanks(config: Record<string, unknown>): Record<string, unknown> {
   );
 }
 
+/** 对象存储的密钥配置，必须全有或全无 */
+const OSS_KEYS = ['OSS_REGION', 'OSS_BUCKET', 'OSS_ACCESS_KEYID', 'OSS_ACCESS_KEYSECRET'] as const;
+
 /**
  * 校验环境变量。失败时把所有问题一次列出来，方便对照 .env 修改。
  * 供 @nestjs/config 的 validate 使用，校验后的对象就是 ConfigService 读到的值。
@@ -63,6 +107,13 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
   });
   const errors = validateSync(env);
   if (errors.length === 0) {
+    // 对象存储的密钥只填了一部分是明显的配置失误：启动就报错，免得接口拿半套配置去签名
+    const missingOss = OSS_KEYS.filter((key) => !env[key]);
+    if (missingOss.length > 0 && missingOss.length < OSS_KEYS.length) {
+      throw new Error(
+        `环境变量校验失败，请检查 .env：\n  - 对象存储配置不完整，缺少: ${missingOss.join(', ')}（四项要么全配，要么全不配）`,
+      );
+    }
     return env;
   }
 

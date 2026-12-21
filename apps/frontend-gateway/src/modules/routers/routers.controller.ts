@@ -1,5 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
-import { AdminGuard } from './routers.guard';
+import { Body, Controller, Get, Post } from '@nestjs/common';
 import {
   DeployAppDto,
   GetAppDto,
@@ -13,10 +12,9 @@ import { RoutersService } from './routers.service';
 /**
  * 发布控制面：管理应用接入配置。
  * 路径、出入参和响应格式沿用旧的 /routers/*，调用方不用改。
- * 整个控制器都要带管理令牌。
+ * 整个控制器都要带管理令牌（由全局守卫校验，只认 ADMIN_TOKEN）。
  */
 @Controller('routers')
-@UseGuards(AdminGuard)
 export class RoutersController {
   constructor(private readonly routersService: RoutersService) {}
 

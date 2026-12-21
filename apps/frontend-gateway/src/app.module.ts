@@ -1,12 +1,14 @@
 import { Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import 'reflect-metadata';
 import { CommonFilter } from './common/common.filter';
 import { CommonInterceptor } from './common/common.interceptor';
+import { adminTokenProvider, TokenGuard, uploadTokenProvider } from './common/token.guard';
 import { validateEnvironment, type Environment } from './config/environment';
 import { typeormOptions } from '@lightfish/platform-registry';
+import { CommonModule } from './modules/common/common.module';
 import { GatewayModule } from './modules/gateway/gateway.module';
 import { HealthModule } from './modules/health/health.module';
 import { RoutersModule } from './modules/routers/routers.module';
@@ -28,6 +30,7 @@ import { RoutersModule } from './modules/routers/routers.module';
     }),
     HealthModule,
     RoutersModule,
+    CommonModule,
     GatewayModule,
   ],
   providers: [
@@ -35,6 +38,10 @@ import { RoutersModule } from './modules/routers/routers.module';
     { provide: APP_PIPE, useValue: new ValidationPipe({ whitelist: true, transform: true }) },
     { provide: APP_FILTER, useClass: CommonFilter },
     { provide: APP_INTERCEPTOR, useClass: CommonInterceptor },
+    // 接口层默认都要带令牌：控制器不用各自挂守卫，免令牌的接口显式标 @Public()
+    { provide: APP_GUARD, useClass: TokenGuard },
+    adminTokenProvider,
+    uploadTokenProvider,
   ],
 })
 export class AppModule {}

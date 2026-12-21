@@ -51,6 +51,67 @@ describe('validateEnvironment', () => {
   });
 });
 
+const ossKeys = {
+  OSS_REGION: 'oss-cn-beijing',
+  OSS_BUCKET: 'test-bucket',
+  OSS_ACCESS_KEYID: 'test-ak',
+  OSS_ACCESS_KEYSECRET: 'test-sk',
+};
+
+describe('上传相关的环境变量', () => {
+  it('都是可选项：一个都不配也能启动，上传地址有效期默认 600 秒', () => {
+    const env = validateEnvironment(valid);
+    expect(env.UPLOAD_TOKEN).toBeUndefined();
+    expect(env.UPLOAD_URL_TTL_SECONDS).toBe(600);
+    expect(env.OSS_REGION).toBeUndefined();
+  });
+
+  it('配置了就原样读到', () => {
+    const env = validateEnvironment({
+      ...valid,
+      ...ossKeys,
+      UPLOAD_OSS_BASE_URL: 'https://cdn.example.com',
+      UPLOAD_TOKEN: 'upload',
+      UPLOAD_URL_TTL_SECONDS: '120',
+    });
+    expect(env.UPLOAD_TOKEN).toBe('upload');
+    expect(env.UPLOAD_URL_TTL_SECONDS).toBe(120);
+    expect(env.OSS_BUCKET).toBe('test-bucket');
+    expect(env.UPLOAD_OSS_BASE_URL).toBe('https://cdn.example.com');
+  });
+
+  it('对象存储的密钥只填一部分时启动失败，并列出缺的那几项', () => {
+    expect(() => validateEnvironment({ ...valid, OSS_REGION: 'oss-cn-beijing', OSS_BUCKET: 'test-bucket' })).toThrow(
+      '对象存储配置不完整，缺少: OSS_ACCESS_KEYID, OSS_ACCESS_KEYSECRET（四项要么全配，要么全不配）',
+    );
+    expect(() =>
+      validateEnvironment({
+        ...valid,
+        OSS_REGION: 'oss-cn-beijing',
+        OSS_BUCKET: 'test-bucket',
+        OSS_ACCESS_KEYID: 'test-ak',
+      }),
+    ).toThrow('对象存储配置不完整，缺少: OSS_ACCESS_KEYSECRET');
+  });
+
+  it('只配了公开基址不算配置了密钥，网关照常启动', () => {
+    const env = validateEnvironment({ ...valid, UPLOAD_OSS_BASE_URL: 'https://cdn.example.com' });
+    expect(env.UPLOAD_OSS_BASE_URL).toBe('https://cdn.example.com');
+    expect(env.OSS_REGION).toBeUndefined();
+  });
+
+  it('对象存储配置里留空的值当作没配置', () => {
+    const env = validateEnvironment({ ...valid, OSS_REGION: '', OSS_BUCKET: '   ' });
+    expect(env.OSS_REGION).toBeUndefined();
+    expect(env.OSS_BUCKET).toBeUndefined();
+  });
+
+  it('上传地址的有效期必须是不小于 1 的整数', () => {
+    expect(() => validateEnvironment({ ...valid, UPLOAD_URL_TTL_SECONDS: '0' })).toThrow('UPLOAD_URL_TTL_SECONDS:');
+    expect(() => validateEnvironment({ ...valid, UPLOAD_URL_TTL_SECONDS: 'abc' })).toThrow('UPLOAD_URL_TTL_SECONDS:');
+  });
+});
+
 describe('toNestLogLevels', () => {
   it('展开成「到这一级为止」的列表', () => {
     expect(toNestLogLevels('error')).toEqual(['error']);

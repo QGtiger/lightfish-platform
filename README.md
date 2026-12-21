@@ -17,6 +17,7 @@
 │    注入 window.__ROUTER_APP_CONFIG__     │
 │                                         │
 │  管理接口   /routers/*（需要令牌）        │
+│  通用接口   /common/* （需要令牌）        │
 │  健康检查   /health                      │
 └─────────────────────────────────────────┘
 ```
@@ -28,9 +29,10 @@
 ├── apps/
 │   ├── frontend-gateway/        前端网关
 │   │   ├── src/
-│   │   │   ├── common/          统一的响应包络和错误处理
+│   │   │   ├── common/          统一的响应包络、错误处理、令牌校验
 │   │   │   ├── config/          环境变量及其校验
 │   │   │   ├── modules/
+│   │   │   │   ├── common/      通用接口（上传凭证）
 │   │   │   │   ├── gateway/     页面入口
 │   │   │   │   ├── health/      健康检查
 │   │   │   │   └── routers/     应用接入配置（DTO、管理接口）
@@ -122,6 +124,54 @@ curl http://localhost:3000/health
 
 国内网络拉不到基础镜像或依赖包时，在 `.env` 里设置 `BASE_IMAGE` 和 `NPM_REGISTRY`（见 `.env.example` 末尾）。
 
+### 开启通用上传（可选）
+
+通用上传（`POST /common/upload`，见[通用接口](#通用接口)）默认关闭：对象存储的四项密钥配置（`OSS_REGION`、`OSS_BUCKET`、`OSS_ACCESS_KEYID`、`OSS_ACCESS_KEYSECRET`）都没填时，接口返回 `code: 503`，页面和管理接口不受影响。所以升级和开启可以分两步：先照常 `up -d --build`，再按下面的清单逐项配置。
+
+1. **独立的上传桶**。上传文件和打包产物放在不同的桶里（比如上传用 `lf-app-oss`，产物用 `lf-frontend`），互不影响。桶的读写权限设为「公共读」——读取地址是公开直链，私有桶的话浏览器读不到。Bucket 名称全局唯一，桶名和地域定了就别再改（换桶等于换全部已上传文件的地址）。
+
+2. **阿里云 RAM 用户**。新建一个 RAM 用户，只授上传桶 `u/*` 前缀的写入权限，再创建 AccessKey。自定义授权策略（把 `<bucket>` 换成上传桶名）：
+
+   ```json
+   {
+     "Version": "1",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": ["oss:PutObject"],
+         "Resource": ["acs:oss:*:*:<bucket>/u/*"]
+       }
+     ]
+   }
+   ```
+
+   网关只在本地算签名，不发请求；真正写入的是拿着签名地址的浏览器，用的是这把密钥的权限。所以密钥泄露最多只能往这个桶的 `u/*` 写，打包产物的桶它碰不到。不要复用发布工具那把密钥。
+
+   验证：用这把密钥往 `u/test/x.png` 写能成功，往 `u/` 之外的任意路径写被拒（403）。
+
+3. **桶的跨域规则**。浏览器直传是跨域 `PUT`，会先发预检请求。跨域规则是按桶配的，上传桶要自己配一份（打包产物桶已配过的不算数）。在桶的「权限管理 → 跨域设置」里加一条：来源 `https://*.lightfish.top`（本地调试再加 `http://localhost:*`），方法 `PUT`，允许 Headers `*`，缓存时间 600。配完用预检验证：`curl -si -X OPTIONS "https://<上传桶>.oss-cn-beijing.aliyuncs.com/u/test/x.png" -H "Origin: https://admin.lightfish.top" -H "Access-Control-Request-Method: PUT" -H "Access-Control-Request-Headers: content-type"`，返回 200 且带 `Access-Control-Allow-Methods` 即可。
+
+4. **DNS 与证书**。确认 `admin.lightfish.top` 已解析到服务器，并且证书覆盖它（泛域名 `*.lightfish.top` 的话已经覆盖）。
+
+5. **Nginx**。加一个 `admin.lightfish.top` 的 server 段转到前端网关，写法见 [deploy/nginx.conf.example](deploy/nginx.conf.example)。
+
+6. **服务器 `.env`**。填 `UPLOAD_TOKEN`（另生成一个，不要复用 `ADMIN_TOKEN`）和上传桶的四项密钥配置（`OSS_REGION=oss-cn-beijing`、`OSS_BUCKET=<上传桶名>` 等），然后重建前端网关。`UPLOAD_OSS_BASE_URL` 只有给上传桶挂了 CDN 域名才需要；后端网关的 `OSS_BASE_URL`（产物桶）与上传无关，不用动。
+
+7. **验证**。
+
+   ```bash
+   curl -s https://admin.lightfish.top/common/upload -X POST \
+     -H "Authorization: Bearer <UPLOAD_TOKEN>" -H "Content-Type: application/json" \
+     -d '{ "contentType": "image/png" }'
+   ```
+
+   从返回里取出 `putUrl` 和 `readUrl`，上传一个真实的文件再读回来：
+
+   ```bash
+   curl -s -X PUT -H "Content-Type: image/png" --data-binary @a.png "<putUrl>"
+   curl -sI "<readUrl>"        # HTTP 200 即打通
+   ```
+
 ## 环境变量
 
 | 变量 | 必填 | 默认值 | 说明 |
@@ -129,6 +179,13 @@ curl http://localhost:3000/health
 | `PORT` | | `3000` | 监听端口。容器内固定 3000，compose 用它决定宿主机端口 |
 | `DATABASE_URL` | 是 | | 应用接入配置所在的 PostgreSQL 连接串。本地用 compose 起的 Postgres 时，端口和密码要和下面的 `POSTGRES_*` 对得上 |
 | `ADMIN_TOKEN` | 是 | | 管理接口令牌，请求头 `Authorization: Bearer <token>` |
+| `UPLOAD_TOKEN` | | | 上传令牌，可选。配置后通用接口（`/common/*`）也接受它，`/routers/*` 仍只认 `ADMIN_TOKEN`。请求头同样是 `Authorization: Bearer <token>` |
+| `UPLOAD_URL_TTL_SECONDS` | | `600` | 上传地址的有效期（秒） |
+| `OSS_REGION` | 四项全配 | | 上传桶的地域，如 `oss-cn-beijing`。和下面三项一起构成通用上传的密钥配置，四项要么全配、要么全不配 |
+| `OSS_BUCKET` | 四项全配 | | 上传桶名（独立的桶，与打包产物的桶分开） |
+| `OSS_ACCESS_KEYID` | 四项全配 | | 访问密钥 ID。应当是只授上传桶 `u/*` 前缀写入的 RAM 用户 |
+| `OSS_ACCESS_KEYSECRET` | 四项全配 | | 访问密钥密文 |
+| `UPLOAD_OSS_BASE_URL` | | | 上传桶的公开 HTTP 基址，可选（挂了 CDN 域名才需要）。不配时读取地址用桶的默认域名。注意别填成打包产物桶的地址——后端网关的 `OSS_BASE_URL` 指的是产物桶，两者不是一个桶 |
 | `HTML_CACHE_MAX` | | `200` | index.html 的缓存条数上限，`0` 表示不缓存 |
 | `FETCH_TIMEOUT_MS` | | `10000` | 拉取 index.html 的超时（毫秒） |
 | `SERVER_API` | | `https://api.lightfish.top` | 页面注入的 SERVER_API 兜底值：app 的 config 没配 SERVER_API 时使用（新发布的 app 常没有 config），app.config 显式配置可覆盖 |
@@ -138,7 +195,7 @@ curl http://localhost:3000/health
 | `POSTGRES_DB` | compose 用 | | 数据库名 |
 | `POSTGRES_PORT` | | `5432` | 数据库映射到宿主机的端口 |
 
-必填项缺失或值不合法时，启动会失败并把所有问题一次列出来。
+必填项缺失或值不合法时，启动会失败并把所有问题一次列出来。对象存储的四项密钥配置只填了一部分时启动也会失败，并列出缺的那几项。
 
 ## 接入一个前端应用
 
@@ -166,7 +223,7 @@ curl -X POST http://localhost:3000/routers/app/deploy \
 
 ### 页面入口
 
-- 只处理 `GET` 和 `HEAD`。`/health*` 和 `/routers*` 是网关自己的接口，不会被接管。
+- 只处理 `GET` 和 `HEAD`。`/health*`、`/routers*` 和 `/common*` 是网关自己的接口，不会被接管。
 - **匹配规则**：在启用的 app 里，域名一致（忽略大小写和端口）且路径以绑定的路径开头的才算命中。多条命中时，路径更长的优先；路径一样长时绑了域名的优先；再相同则创建早的优先。域名和路径都没绑定的 app 不参与匹配。
 - 命中后返回 `200`，并带上这个 app 配置的自定义响应头。没有命中返回 `404` 页面，取不到 index.html 返回 `502` 页面。
 - index.html 按地址缓存在内存里（`HTML_CACHE_MAX`）。发布和回滚会换地址，所以立刻生效；改 `config` 也是立刻生效，因为注入发生在每次请求时。
@@ -222,6 +279,55 @@ curl -X POST http://localhost:3000/routers/app/deploy \
 ```
 
 `deploy` 里的 `domain`、`path`、`enable`、`config` 只在新建 app 时生效，之后要改用 `update`。同一个 app 的 `version` 不能重复。
+
+## 通用接口
+
+给受信的工具和后台页面用的平台能力，目前只有上传凭证。调用方带 `Authorization: Bearer <UPLOAD_TOKEN>`（`ADMIN_TOKEN` 也认）。**令牌只给受信的调用方**：由人输入或写在工具的配置里，不要放进公开页面的打包产物——页面里出现的令牌任何人都能拿到。
+
+| 接口 | 方法 | 请求体 | 说明 |
+| --- | --- | --- | --- |
+| `/common/upload` | `POST` | `{ contentType, scope? }` | 申请上传凭证，拿到地址后由调用方把文件直传对象存储 |
+
+`contentType` 必须和类型白名单里的一项完全一致（区分大小写）：`image/png`、`image/jpeg`、`image/gif`、`image/webp`、`image/avif`、`image/bmp`、`image/x-icon`、`image/vnd.microsoft.icon`、`application/pdf`、`text/plain`、`application/json`、`audio/mpeg`、`audio/mp3`、`audio/wav`、`audio/x-wav`、`audio/ogg`、`video/mp4`、`video/webm`。`svg`、`html` 这类能内嵌脚本的类型不在其中。`scope` 是分组，只用于归档和排查，只能包含小写字母、数字、`-`、`_`，以字母或数字开头，不超过 32 位，不传时是 `common`。
+
+```bash
+TOKEN=<UPLOAD_TOKEN>
+curl -s https://admin.lightfish.top/common/upload -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{ "contentType": "image/png", "scope": "app-checkin" }'
+```
+
+成功时返回 HTTP 200：
+
+```json
+{
+  "success": true,
+  "code": 200,
+  "data": {
+    "key": "u/app-checkin/2026/12/3f6d9c2e-5b1a-4c8d-9e7f-0a1b2c3d4e5f.png",
+    "putUrl": "https://<bucket>.oss-cn-beijing.aliyuncs.com/u/app-checkin/2026/12/3f6d9c2e-….png?OSSAccessKeyId=…&Expires=…&Signature=…",
+    "readUrl": "https://<OSS_BASE_URL>/u/app-checkin/2026/12/3f6d9c2e-….png",
+    "expiresAt": "2026-12-18T08:10:00.000Z"
+  }
+}
+```
+
+对象路径由网关生成（`u/{scope}/{yyyy}/{MM}/{uuid}.{ext}`），调用方指定不了文件落在哪。上传文件放在独立的上传桶里，和打包产物的桶分开。`readUrl` 的基址取 `UPLOAD_OSS_BASE_URL`，没配时是上传桶的默认域名（和 `putUrl` 同一个主机）。接着把文件直接 `PUT` 到 `putUrl`，文件内容不经过网关：
+
+```js
+const { putUrl, readUrl } = data;
+await fetch(putUrl, {
+  method: 'PUT',
+  headers: { 'Content-Type': file.type }, // 必须和申请时的 contentType 一致
+  body: file,
+});
+// 之后用 readUrl 访问（公开直链，不过期）
+```
+
+`putUrl` 只能 `PUT`、在 `expiresAt` 之前有效。错误响应和管理接口同一套包络：不带令牌或令牌不对是 `code: 401`；类型不在白名单、分组不合法是 `code: 400`；对象存储没配置是 `code: 503`。
+
+`PUT` 预签名限不了文件大小，所以这个接口只发给受信调用方。开启方法和上线清单见[部署](#部署)。
 
 ## 后端网关
 
@@ -344,8 +450,8 @@ pnpm db:generate src/migrations/迁移名
 接口路径、出入参、响应包络、`window.__ROUTER_APP_CONFIG__` 的注入方式都和旧版一致，调用方不用改。有意改掉的地方：
 
 - **应用接入配置存在 PostgreSQL 里**，不再读写 `routers.json`。
-- **管理接口默认要令牌**（`ADMIN_TOKEN`），旧版没有鉴权。
-- **网关不持有对象存储的密钥**，不导出 `routers.json`，也不通知后端网关。取 index.html 走公共地址。
+- **接口层默认要令牌**：管理接口（`ADMIN_TOKEN`）和后来加的通用接口都由全局守卫校验，免令牌的接口要显式标记（目前只有健康检查）。旧版没有鉴权。
+- **网关只持有一把签名密钥**：用来签发 `u/*` 前缀的上传地址（见[通用接口](#通用接口)），应当只授这个前缀的写入权限。它不持有能读写发布产物的密钥，不导出 `routers.json`，也不通知后端网关。取 index.html 走公共地址。
 
 ## 规划
 

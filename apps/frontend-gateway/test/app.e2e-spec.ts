@@ -5,11 +5,16 @@ import request from 'supertest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { AppModule } from '../src/app.module';
+import { createUploadService, UploadService } from '../src/modules/common/upload.service';
 import { RoutersService } from '../src/modules/routers/routers.service';
 import { clearTables } from './test-database';
 
 /** e2e-env.ts 里设置的测试令牌 */
 const TOKEN = 'test-token';
+const UPLOAD_TOKEN = 'upload-token';
+
+/** 令牌不通过时的统一响应（HTTP 状态码仍然是 200） */
+const DENIED = { success: false, code: 401, message: '无效的管理令牌' };
 
 /** 管理接口成功时的 HTTP 状态码：POST 是 201（Nest 的默认值），GET 是 200 */
 const OK = { post: 201, get: 200 };
@@ -76,9 +81,28 @@ describe('前端网关 (e2e)', () => {
 
   describe('管理接口 /routers/*', () => {
     it('不带令牌或令牌不对时拒绝，HTTP 状态码仍然是 200', async () => {
-      const denied = { success: false, code: 401, message: '无效的管理令牌' };
-      await request(app.getHttpServer()).get('/routers/document/read').expect(200, denied);
-      await admin('get', 'document/read', 'wrong-token').expect(200, denied);
+      await request(app.getHttpServer()).get('/routers/document/read').expect(200, DENIED);
+      await admin('get', 'document/read', 'wrong-token').expect(200, DENIED);
+    });
+
+    it('令牌只认请求头：放在查询参数里不生效', async () => {
+      await request(app.getHttpServer())
+        .get('/routers/document/read')
+        .query({ token: TOKEN })
+        .expect(200, DENIED);
+    });
+
+    it('上传令牌不能调管理接口，也不会产生发布', async () => {
+      const ossIndexUrl = page('a-0', '<head></head>');
+      const { body } = await admin('post', 'app/deploy', UPLOAD_TOKEN)
+        .send({ id: 'demo', version: 1, ossIndexUrl })
+        .expect(200);
+      expect(body).toEqual(DENIED);
+      await admin('post', 'app/get').send({ id: 'demo' }).expect(200, {
+        success: false,
+        code: 404,
+        message: '未找到 app: demo',
+      });
     });
 
     it('带对的令牌才能读', async () => {
@@ -289,6 +313,72 @@ describe('前端网关 (e2e)', () => {
     });
   });
 
+  describe('令牌校验', () => {
+    it('健康探针不需要令牌，三个端点都能不带令牌访问', async () => {
+      for (const path of ['/health', '/health/live', '/health/ready']) {
+        const { body } = await request(app.getHttpServer()).get(path).expect(200);
+        expect(body).toMatchObject({ success: true, code: 200, data: { status: 'ok' } });
+      }
+    });
+  });
+
+  describe('通用接口 /common/*', () => {
+    /** e2e-env.ts 里配的假桶的公开地址 */
+    const OSS = 'https://test-bucket.oss-cn-beijing.aliyuncs.com';
+
+    /** 申请上传凭证，默认带上传令牌 */
+    const upload = (body: Record<string, unknown>, token: string = UPLOAD_TOKEN) =>
+      request(app.getHttpServer()).post('/common/upload').auth(token, { type: 'bearer' }).send(body);
+
+    it('不带令牌或令牌不对时返回 401，并且先于请求体校验', async () => {
+      await request(app.getHttpServer()).post('/common/upload').send({}).expect(200, DENIED);
+      await upload({}, 'wrong-token').expect(200, DENIED);
+    });
+
+    it('上传令牌和管理令牌都能申请', async () => {
+      await upload({ contentType: 'image/png' }).expect(200);
+      await upload({ contentType: 'image/png' }, TOKEN).expect(200);
+    });
+
+    it('申请成功：返回对象路径、上传地址、读取地址和失效时间', async () => {
+      const before = Math.floor(Date.now() / 1000);
+      const { body } = await upload({ contentType: 'image/png' }).expect(200);
+      expect(body).toMatchObject({ success: true, code: 200 });
+      const { key, putUrl, readUrl, expiresAt } = body.data;
+      expect(Object.keys(body.data).sort()).toEqual(['expiresAt', 'key', 'putUrl', 'readUrl']);
+      expect(key).toMatch(/^u\/common\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.png$/);
+      expect(putUrl.startsWith(`${OSS}/${key}?`)).toBe(true);
+      expect(putUrl).toContain('OSSAccessKeyId=test-ak');
+      expect(putUrl).toContain('Signature=');
+      // 默认有效期 600 秒；SDK 把当前时间四舍五入到秒，允许上下 1 秒
+      const expires = Math.floor(Date.parse(expiresAt) / 1000);
+      expect(expires).toBeGreaterThanOrEqual(before + 600);
+      expect(expires).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 601);
+      expect(readUrl).toBe(`${OSS}/${key}`);
+    });
+
+    it('分组取自请求，扩展名由类型决定', async () => {
+      const { body } = await upload({ scope: 'app-checkin', contentType: 'application/pdf' }).expect(200);
+      expect(body.data.key).toMatch(/^u\/app-checkin\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.pdf$/);
+    });
+
+    it('缺少类型、非法分组、白名单外的类型都返回 400', async () => {
+      const rejected = async (body: Record<string, unknown>, hint: string) => {
+        const { body: error } = await upload(body).expect(200);
+        expect(error).toMatchObject({ success: false, code: 400 });
+        expect(error.message).toContain(hint);
+      };
+      await rejected({}, 'contentType');
+      await rejected({ contentType: 'image/png', scope: '../app' }, 'scope');
+      await rejected({ contentType: 'image/svg+xml' }, '不支持的文件类型');
+    });
+
+    it('请求体里的 key 字段被忽略，对象路径仍由网关生成', async () => {
+      const { body } = await upload({ contentType: 'image/png', key: 'app-x/1/index.html' }).expect(200);
+      expect(body.data.key).toMatch(/^u\/common\//);
+    });
+  });
+
   describe('页面入口', () => {
     it('按域名找到 app，返回注入了配置的 index.html 和自定义响应头', async () => {
       const ossIndexUrl = page('p-1', '<html><head></head><body>demo</body></html>');
@@ -355,6 +445,60 @@ describe('前端网关 (e2e)', () => {
       await deploy({ id: 'root', version: 1, ossIndexUrl: page('p-8', '<head></head>root'), path: '/' });
       const { body } = await request(app.getHttpServer()).get('/health').expect(200);
       expect(body).toMatchObject({ success: true, code: 200, data: { status: 'ok', ready: { status: 'ok' } } });
+    });
+
+    it('/common 路径也不会被页面入口接管', async () => {
+      await deploy({ id: 'root', version: 1, ossIndexUrl: page('p-9', '<head></head>root'), path: '/' });
+      const response = await visit('/common/upload', 'anything.test').expect(200);
+      expect(response.headers['content-type']).toContain('application/json');
+      expect(response.body).toMatchObject({ success: false, code: 404 });
+    });
+  });
+});
+
+describe('前端网关：对象存储密钥未配置 (e2e)', () => {
+  let bareApp: INestApplication;
+
+  beforeAll(async () => {
+    // 这里按「只配了公开基址、密钥四项都没有」的环境再建一个服务：
+    // 必须照常启动，只是上传关闭
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(UploadService)
+      .useValue(
+        await createUploadService({
+          UPLOAD_URL_TTL_SECONDS: 600,
+          UPLOAD_OSS_BASE_URL: 'https://test-bucket.oss-cn-beijing.aliyuncs.com',
+        }),
+      )
+      .compile();
+    bareApp = moduleRef.createNestApplication();
+    bareApp.useLogger(['error']);
+    await bareApp.init();
+  });
+
+  afterAll(async () => {
+    await bareApp.close();
+  });
+
+  it('带令牌申请返回 503 并说明未配置，不带令牌仍是 401', async () => {
+    const server = bareApp.getHttpServer();
+    const { body } = await request(server)
+      .post('/common/upload')
+      .auth(UPLOAD_TOKEN, { type: 'bearer' })
+      .send({ contentType: 'image/png' })
+      .expect(200);
+    expect(body).toMatchObject({ success: false, code: 503 });
+    expect(body.message).toContain('上传服务未配置');
+    await request(server).post('/common/upload').send({ contentType: 'image/png' }).expect(200, DENIED);
+  });
+
+  it('页面和管理接口不受影响', async () => {
+    const server = bareApp.getHttpServer();
+    await request(server).get('/health').expect(200);
+    await request(server).post('/routers/app/get').auth(TOKEN, { type: 'bearer' }).send({ id: 'nope' }).expect(200, {
+      success: false,
+      code: 404,
+      message: '未找到 app: nope',
     });
   });
 });

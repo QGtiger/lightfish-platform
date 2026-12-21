@@ -1,8 +1,11 @@
 import { Controller, Get, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { Public } from '../../common/auth.decorators';
 import type { HealthPayload } from './health.service';
 import { HealthService } from './health.service';
 
+// 健康探针免令牌：容器的健康检查和排障的 curl 都不会带令牌
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}
